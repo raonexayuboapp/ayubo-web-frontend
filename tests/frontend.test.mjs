@@ -9,6 +9,7 @@ import { chromium } from "playwright-core";
 test("production frontend with isolated PHP contract responses", async (t) => {
   const mobile = process.env.AYUBO_API_PROFILE === "mobile";
   const seen = [];
+  let productQuery;
   const queries = [],
     writes = [];
   let added = null;
@@ -18,7 +19,19 @@ test("production frontend with isolated PHP contract responses", async (t) => {
     const send = (data) => res.end(JSON.stringify({ status: "ok", data }));
     if (mobile) {
       seen.push(req.method + " " + url.pathname);
-      if (["/api/admin/orders", "/api/admin/products"].includes(url.pathname))
+      if (url.pathname === "/api/admin/categories")
+        return send({ categories: [{ id: 4, name: "Spices" }] });
+      if (url.pathname === "/api/admin/products") {
+        productQuery = url.searchParams;
+        return send({
+          meta: { total: 37 },
+          products: [
+            { id: 11, name: "Tea", status: "published" },
+            { id: 2, name: "Cinnamon", status: "draft" },
+          ],
+        });
+      }
+      if (url.pathname === "/api/admin/orders")
         return send({ meta: { total: 37 }, orders: [], products: [] });
       if (url.pathname === "/api/addresses") return send({ addresses: [] });
       if (url.pathname === "/api/shipping/quote")
@@ -353,15 +366,104 @@ test("production frontend with isolated PHP contract responses", async (t) => {
           await session("admin");
           await page.goto(base + "/en/admin", { waitUntil: "networkidle" });
           await page.getByText("37", { exact: true }).first().waitFor();
-          for (const button of await page.locator("main nav button").all()) {
-            await button.click();
-            assert.ok((await button.getAttribute("aria-pressed")) === "true");
+          const menu = page.locator("main nav button");
+          const labels = [
+            "Notifications",
+            "Users",
+            "Products",
+            "Categories",
+            "Tax rates",
+            "Membership plans",
+            "Shipping",
+            "Vouchers",
+            "Orders",
+          ];
+          assert.deepEqual(
+            await menu.evaluateAll((nodes) =>
+              nodes.map((n) => n.getAttribute("aria-label")),
+            ),
+            labels,
+          );
+          for (const label of labels) {
+            await page
+              .locator("main nav")
+              .getByRole("button", { name: label, exact: true })
+              .click();
+            await page.locator("main h3").first().waitFor();
+            await page
+              .getByRole("button", { name: "Admin Console", exact: true })
+              .click();
           }
           assert.ok(
             seen.includes("GET /api/admin/products") &&
               seen.includes("GET /api/admin/orders"),
           );
           assert.ok(!seen.some((p) => p.includes("admin/commerce")));
+          await page
+            .getByRole("button", { name: "Products", exact: true })
+            .click();
+          const table = page.locator("main table");
+          await table.getByRole("button", { name: /^ID/ }).click();
+          assert.equal(
+            await table.locator("tbody td").first().innerText(),
+            "2",
+          );
+          await page.locator("input[name=search]").fill("Tea");
+          await page
+            .locator("select[name=category_id]")
+            .selectOption({ label: "Spices" });
+          await page.locator("select[name=status]").selectOption("published");
+          await Promise.all([
+            page.waitForResponse(
+              (r) =>
+                r.request().method() === "POST" &&
+                r.url().endsWith("/en/admin"),
+            ),
+            page.getByRole("button", { name: "Apply filters" }).click(),
+          ]);
+
+          assert.equal(productQuery.get("category_id"), "4");
+          assert.equal(productQuery.get("search"), "Tea");
+          assert.equal(productQuery.get("status"), "published");
+          await Promise.all([
+            page.waitForResponse(
+              (r) =>
+                r.request().method() === "POST" &&
+                r.url().endsWith("/en/admin"),
+            ),
+            page.getByRole("button", { name: "Clear all" }).click(),
+          ]);
+
+          assert.ok(
+            !productQuery.has("search") &&
+              !productQuery.has("category_id") &&
+              !productQuery.has("status"),
+          );
+          await page.setViewportSize({ width: 360, height: 800 });
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth + 1,
+            ),
+          );
+          await page
+            .getByRole("button", { name: "Add product", exact: true })
+            .click();
+          await page.locator("input[name=slug]").waitFor();
+          await page
+            .getByRole("button", { name: "← Back", exact: true })
+            .click();
+          const tea = table.getByRole("row").filter({ hasText: "Tea" });
+          await tea
+            .getByRole("button", { name: "Delete", exact: true })
+            .click();
+          await page.getByText(/Check the selected record/).waitFor();
+          assert.equal(
+            await page.locator("main input[name=id]").inputValue(),
+            "11",
+          );
+          page.once("dialog", (dialog) => dialog.dismiss());
+          await page.locator("[data-admin-submit]").click();
+          assert.ok(!seen.some((path) => path.startsWith("DELETE ")));
           await session("customer");
           await page.goto(base + "/en/checkout", { waitUntil: "networkidle" });
           await page.getByText("Review quote", { exact: true }).click();
@@ -593,11 +695,16 @@ test("production frontend with isolated PHP contract responses", async (t) => {
         page.on("dialog", (dialog) => dialog.accept());
         const op = async (label, operation) => {
           await press(label);
-          await main.locator("form select").first().selectOption(operation);
+          const button = main.locator(
+            'button[data-operation="' + operation + '"]',
+          );
+          if (!(await button.isVisible()))
+            await main.getByText("Use a record ID", { exact: true }).click();
+          await button.click();
         };
         const save = async () => {
           const n = writes.length;
-          await press("Apply");
+          await main.locator("[data-admin-submit]").click();
           await main
             .getByRole("status")
             .getByText("Success", { exact: true })

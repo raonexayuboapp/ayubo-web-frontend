@@ -39,7 +39,13 @@ export default async function Admin({ params }: PageProps) {
     : await invoke(lang, "GET admin/commerce");
   return (
     <section className="wrap">
-      <h1>{t.admin}</h1>
+      <h1>
+        {mobileApi
+          ? lang === "de"
+            ? "Admin-Konsole"
+            : "Admin Console"
+          : t.admin}
+      </h1>
       <p className="mb-5">{user.email}</p>
       {dashboard.ok ? (
         <AdminPanel
