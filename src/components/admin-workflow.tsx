@@ -89,7 +89,7 @@ export function Workflow({
       <button
         type="button"
         className="pill"
-        key={route + String(row.id)}
+        key={route + ":" + String(row.id) + ":" + label}
         onClick={() => go(route, row)}
       >
         {label}

@@ -2,6 +2,24 @@
 
 Reference review on 18 December 2026 covered all 21 Flutter admin screen and dialog files under `lib/screens`, the home header, image manager, receipt helper, REST client, mobile PHP routes and services, SQL exports and existing Next.js dashboard. The screen names below omit the common `admin_` prefix and `.dart` extension.
 
+## Current hosted API review
+
+The screen checklist below records the earlier website baseline. For the hosted mobile API, 70 of the 72 entries in the admin route list match PHP methods and paths. The two commerce entries are web extensions. The hosted overview uses order and product totals. The separate server discount preview is also absent. Product discount editing remains available.
+
+| Mobile area | Existing website capabilities | Current changes and limits |
+| --- | --- | --- |
+| Menu and dashboard | Role checks, section search and totals | Sticky desktop navigation and automatic hosted list loading |
+| Users and membership details | Account status, roles, member and credit controls | Search and sort returned rows |
+| Products, categories and images | Localized editors, variants, image ordering and archive actions | Table navigation and filtering. No hosted discount preview |
+| Inventory and movement history | Locations, receiving, adjustment, count and history | Location list opens directly. Variant actions still need a variant |
+| Membership plans and tax rates | Benefits, translations, availability and validity dates | Search and sort loaded plans and tax rates |
+| Shipping and rates | Method and rate forms, country groups and range gaps | Retained nested rate actions |
+| Orders, details and refunds | Notes, receipts, status, payments, parcels, refunds and voucher actions | Separate React keys for delivery and editing |
+| Voucher lists, issue, detail and amounts | Owner, cancellation, expiry, balances and sale settings | State column and sorting |
+| Notifications | Recipients, drafts, bilingual preview and send | Existing composer retained |
+
+Sorting and quick search operate on the current page. Use server filters for the full collection. Browser tests use isolated API responses for authenticated operations. Live checks used only anonymous GET requests. No production writes or authenticated persistence were tested. The PHP and database checks in the historical report below were not repeated.
+
 ## Screen checklist
 
 “Existing” describes the website before this pass. “Partial” means the core API existed, but a step, guard or editor was missing. “Different” identifies a browser interaction or a data contract that needed attention. Tests of writes used isolated responses or mock database objects.
