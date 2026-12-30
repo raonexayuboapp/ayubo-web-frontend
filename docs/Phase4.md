@@ -1,6 +1,6 @@
 # Phase 4 | Public storefront
 
-The Next.js frontend now supports both /de and /en. PHP remains the source of product, pricing, availability and basket data. No SQL, database, PHP or Flutter changes were made.
+The Next.js frontend now supports both /de and /en. PHP remains the source of product, pricing, availability and cart data. No SQL, database, PHP or Flutter changes were made.
 
 ## Pages and behavior
 
@@ -11,11 +11,11 @@ The Next.js frontend now supports both /de and /en. PHP remains the source of pr
 | /shop | Search, category, offers, sort order and paginated results. Filters live in the URL. Changing language retains the query. |
 | /shop/{id} | Published product images, description, ingredients, allergens, variant selection, SKU, VAT rate, price, availability and related items from its first category |
 | /membership and /gifts | Plans and gift amounts from the corresponding public endpoints |
-| /cart | Sign-in prompt or signed-in basket lines and PHP subtotal |
+| /cart | Sign-in prompt or signed-in cart lines and PHP subtotal |
 
 Search and filter requests pass only search, category_id, sort, offers and page to PHP alongside lang and per_page. Search is limited to 100 characters. The public catalogue shows retail amounts returned by PHP. No client-side wholesale or membership price calculations are performed. Missing images use a leaf placeholder.
 
-The add action reads the HttpOnly session cookie on the server and posts only variant_id and quantity to /cart/items. PHP enforces the actual stock and purchasing rules. A failed or ambiguous request is never automatically replayed. Course variants cannot be added through the retail form. Checkout and basket editing belong to the transaction phase.
+The add action reads the HttpOnly session cookie on the server and posts only variant_id and quantity to /cart/items. PHP enforces the actual stock and purchasing rules. A failed or ambiguous request is never automatically replayed. Course variants cannot be added through the retail form. Checkout and cart editing belong to the transaction phase.
 
 ## Run and verify
 
