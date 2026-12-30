@@ -1,8 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { cookies } from "next/headers";
-import { request, sessionCookie, ApiError } from "./api";
-import type { Locale } from "./locale";
+import { request, sessionCookie, ApiError } from "@/services/api";
+import type { Locale } from "@/i18n/locale";
 
 const id = z.number().int().positive(),
   cents = z.number().int().nonnegative(),
@@ -43,6 +43,7 @@ const variant = priced.extend({
   unit: z.string().nullish(),
 });
 const product = named.extend({
+  is_favourite: z.boolean().optional(),
   product_type: z.string(),
   description: z.string().nullish(),
   ingredients: z.string().nullish(),
@@ -103,33 +104,75 @@ export async function detail(lang: Locale, item: string) {
     await request(
       "/products/" + item + "?lang=" + lang,
       envelope(z.object({ product })),
+      (await cookies()).get(sessionCookie)?.value,
     )
   ).data.product;
 }
 const option = z.object({
+  benefits: z.array(z.object({ description: z.string().nullish() })).nullish(),
   name: z.string(),
   variant_id: id,
   price_cents: cents,
   currency,
   description: z.string().nullish(),
 });
-export async function options(lang: Locale, membership: boolean) {
-  const params = "?lang=" + lang;
-  return membership
-    ? (
-        await request(
-          "/membership-plans" + params,
-          envelope(z.object({ plans: z.array(option) })),
-        )
-      ).data.plans
-    : (
-        await request(
-          "/gift-vouchers" + params,
-          envelope(z.object({ amounts: z.array(option) })),
-        )
-      ).data.amounts;
+
+export type CatalogueOption = z.infer<typeof option>;
+export async function giftOptions(lang: Locale) {
+  return (
+    await request(
+      "/gift-vouchers?lang=" + lang,
+      envelope(z.object({ amounts: z.array(option) })),
+    )
+  ).data.amounts;
 }
-export async function basket(lang: Locale) {
+
+const plan = option.extend({
+  id: id.optional(),
+  credit_cents: cents.nullish(),
+  discount_percent: z.number().nonnegative().nullish(),
+  duration_months: z.number().int().nullish(),
+  benefits: z
+    .array(
+      z.object({
+        kind: z.string().nullish(),
+        description: z.string().nullish(),
+      }),
+    )
+    .nullish(),
+});
+const membership = z.object({
+  status: z.string().trim().toLowerCase().catch("unknown"),
+  plan_id: id.nullish(),
+  plan_name: z.string().nullish(),
+  member_number: z.string().nullish(),
+  credit_cents: cents.nullish(),
+  discount_percent: z.number().nonnegative().nullish(),
+  expires_at: z.string().nullish(),
+  currency: currency.nullish(),
+});
+export type FamilyPlan = z.infer<typeof plan>;
+export type Membership = z.infer<typeof membership>;
+
+export async function familyOverview(lang: Locale) {
+  const token = (await cookies()).get(sessionCookie)?.value;
+  const schema = envelope(
+    z.object({
+      plans: z.array(plan),
+      membership: membership.nullish(),
+    }),
+  );
+  const path = "/membership-plans?lang=" + lang;
+  try {
+    return (await request(path, schema, token)).data;
+  } catch (error) {
+    if (!(token && error instanceof ApiError && error.status === 401))
+      throw error;
+    return (await request(path, schema)).data;
+  }
+}
+
+export async function getCart(lang: Locale) {
   const token = (await cookies()).get(sessionCookie)?.value;
   if (!token) throw new ApiError(401);
   const cart = z.object({
@@ -137,6 +180,7 @@ export async function basket(lang: Locale) {
     items: z.array(
       named.extend({
         quantity: id,
+        image_url: z.string().nullish(),
         pack: z.string().nullish(),
         line_total_cents: cents,
       }),

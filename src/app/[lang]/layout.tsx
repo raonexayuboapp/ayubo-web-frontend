@@ -1,15 +1,15 @@
-import { mobileApi } from "@/lib/hosted";
-import { ApiProfile } from "@/components/api-profile";
-import "../globals.css";
+import { mobileApi } from "@/services/hosted";
+import { ApiProfile } from "@/providers/api-profile";
+import "@/styles/globals.css";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowUp, ArrowUpRight, Mail } from "lucide-react";
 import { Header } from "@/components/header";
-import { copy, locale, type PageProps } from "@/lib/locale";
-import { words } from "@/lib/store";
+import { copy, locale, type PageProps } from "@/i18n/locale";
+import { words } from "@/utils/store";
 export const metadata = {
   title: "Ayubo Organics",
-  icons: { icon: "/logo.png" },
+  icons: { icon: "/ayubo-organics-2cc0c9c5.png" },
 };
 export default async function Layout({
   children,
@@ -60,13 +60,14 @@ export default async function Layout({
               <div className="col-span-2 lg:col-span-1">
                 <Link
                   href={base}
-                  className="inline-flex rounded-2xl bg-cream px-5 py-3"
+                  className="brand-mark inline-flex rounded-2xl bg-cream px-5 py-3"
                 >
                   <Image
-                    src="/logo.png"
+                    unoptimized
+                    src="/ayubo-organics-2cc0c9c5.png"
                     alt="Ayubo Organics"
                     width={132}
-                    height={72}
+                    height={75}
                   />
                 </Link>
                 <p className="mt-5 max-w-56 text-base leading-relaxed text-cream/80">

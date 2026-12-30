@@ -1,4 +1,4 @@
-import type { Locale } from "./locale";
+import type { Locale } from "@/i18n/locale";
 
 export const words = {
   en: {
@@ -22,12 +22,12 @@ export const words = {
     ingredients: "Ingredients",
     allergens: "Allergens",
     quantity: "Quantity",
-    add: "Add to basket",
-    cart: "Basket",
+    add: "Add to cart",
+    cart: "Cart",
     subtotal: "Subtotal",
     failed: "The item could not be added. Check the quantity and availability.",
-    empty: "Your basket is empty.",
-    sign: "Sign in to use your basket.",
+    empty: "Your cart is empty.",
+    sign: "Sign in to use your cart.",
     pack: "Choose a variant",
     more: "Discover",
     menu: "Menu",
@@ -44,7 +44,7 @@ export const words = {
     benefits: [
       "Explore the range in English or German.",
       "Compare pack sizes and prices before buying.",
-      "Use the same account and basket on the web and in the app.",
+      "Use the same account and cart on the web and in the app.",
     ],
     courseInfo:
       "Discover Sri Lankan cooking through our courses. Choose a session and reserve your seats.",
@@ -52,7 +52,7 @@ export const words = {
     unavailable: "Contact details are currently unavailable.",
     vat: "VAT",
     noVariant: "Currently unavailable",
-    basketCheck: "Check your basket before trying again.",
+    cartCheck: "Check your cart before trying again.",
     plans: "Discover Ayubo Family membership.",
     giftText: "Let them choose their favourite flavours.",
     view: "View all",
@@ -64,6 +64,10 @@ export const words = {
     pickup: "Tea gardens",
     spices: "Spices",
     pepper: "Pepper plantations",
+    cinnamon: "Cinnamon harvest",
+    sandalwood: "Sandalwood",
+    pauseSlides: "Pause slideshow",
+    playSlides: "Play slideshow",
   },
   de: {
     categories: "Kategorien",
@@ -117,7 +121,7 @@ export const words = {
     unavailable: "Kontaktdaten sind derzeit nicht verfügbar.",
     vat: "MwSt.",
     noVariant: "Derzeit nicht verfügbar",
-    basketCheck: "Prüfe vor einem erneuten Versuch deinen Warenkorb.",
+    cartCheck: "Prüfe vor einem erneuten Versuch deinen Warenkorb.",
     plans: "Entdecke die Ayubo Family-Mitgliedschaft.",
     giftText: "Verschenke die freie Auswahl aus unserem Sortiment.",
     view: "Alle ansehen",
@@ -129,6 +133,10 @@ export const words = {
     pickup: "Teegärten",
     spices: "Gewürze",
     pepper: "Pfefferplantagen",
+    cinnamon: "Zimternte",
+    sandalwood: "Sandelholz",
+    pauseSlides: "Diashow pausieren",
+    playSlides: "Diashow starten",
   },
 };
 export function price(cents: number, currency: string, lang: Locale) {

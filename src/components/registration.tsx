@@ -1,9 +1,9 @@
 "use client";
-import { useMobileApi } from "./api-profile";
+import { useMobileApi } from "@/providers/api-profile";
 import Link from "next/link";
 import { useState, useEffect, useRef } from "react";
 import { Store, UserRound, CheckCircle2, Mail } from "lucide-react";
-import { copy, type Locale } from "@/lib/locale";
+import { copy, type Locale } from "@/i18n/locale";
 import { invoke } from "@/app/commerce";
 import { PasswordField } from "./password-field";
 import { Button } from "./ui/button";

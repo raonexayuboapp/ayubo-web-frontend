@@ -1,6 +1,6 @@
 import { Slot } from "@radix-ui/react-slot";
 import { cva } from "class-variance-authority";
-import { cn } from "@/lib/utils";
+import { cn } from "@/utils/utils";
 
 const styles = cva(
   "inline-flex min-h-12 items-center justify-center gap-3 rounded-full px-6 font-semibold text-sm transition-colors disabled:opacity-60 cursor-pointer",

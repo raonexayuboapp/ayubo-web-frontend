@@ -1,10 +1,10 @@
 "use server";
-import { mobileApi } from "@/lib/hosted";
+import { mobileApi } from "@/services/hosted";
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { adminRoutes } from "@/lib/operations";
-import { request, ApiError, viewer, sessionCookie } from "@/lib/api";
-import type { Locale } from "@/lib/locale";
+import { adminRoutes } from "@/services/operations";
+import { request, ApiError, viewer, sessionCookie } from "@/services/api";
+import type { Locale } from "@/i18n/locale";
 const publicActions = [
   "POST auth/register",
   "POST auth/verify-email",
@@ -27,6 +27,8 @@ const customerActions = [
   "POST orders/{id}/cancel",
   "POST payments/{id}/paypal/capture",
   "GET notifications",
+  "GET notifications/{id}",
+  "GET checkout/vouchers",
   "POST notifications/read-all",
   "POST notifications/{id}/read",
   "GET favourites",
@@ -105,6 +107,7 @@ export async function invoke(
       token,
       body,
       method,
+      lang,
     );
     return { ok: true as const, data: data.data ?? {} };
   } catch (e) {

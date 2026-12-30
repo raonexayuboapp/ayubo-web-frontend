@@ -22,7 +22,7 @@ Visit /de or /en on http://localhost:3000. Other paths under each language inclu
     npm test
     npm start
 
-The default tests use an isolated API fixture after the production build. Set BROWSER_TEST=1 to include installed Chrome. For the read-only production-server REST smoke test provide a loopback AYUBO_API_URL with a published item and run node --test tests/rest.test.mjs. Optional QA_CUSTOMER_TOKEN and QA_ADMIN_TOKEN enable authenticated browser checks. QA_RETAIL_CART=1 additionally requires a stocked test basket and valid shipping address. Use disposable test tokens only and never commit them.
+The default tests use an isolated API fixture after the production build. Set BROWSER_TEST=1 to include installed Chrome. For the read-only production-server REST smoke test provide a loopback AYUBO_API_URL with a published item and run node --test tests/rest.test.mjs. Optional QA_CUSTOMER_TOKEN and QA_ADMIN_TOKEN enable authenticated browser checks. QA_RETAIL_CART=1 additionally requires a stocked test cart and valid shipping address. Use disposable test tokens only and never commit them.
 
 Deploy the production server behind HTTPS. Preserve Host and Origin for Next server actions. Configure a trusted PHP API origin and do not cache private responses at the proxy. PHP owns settlement, pricing and authorization. Keep the Node server running for server actions, session handling and receipt downloads.
 

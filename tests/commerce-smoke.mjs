@@ -60,16 +60,16 @@ try {
   }
   console.log("customer tabs checked");
   await visit(c, "shop/2");
-  await button(c, "Add to basket").click();
+  await button(c, "Add to cart").click();
   await c.waitForURL("**/en/cart");
   await c.getByText("Edit", { exact: true }).first().click();
   await c.locator('[name="quantity"]').first().fill("3");
   await button(c, "Save").first().click();
   await c.locator("main [role=status]").first().waitFor();
   const feedback = await c.locator("main [role=status]").first().innerText();
-  console.log("basket edit", feedback);
-  if (feedback !== "Success") problems.push("basket quantity");
-  await checkWidth(c, "basket");
+  console.log("cart edit", feedback);
+  if (feedback !== "Success") problems.push("cart quantity");
+  await checkWidth(c, "cart");
   const a = await account("admin", 1366);
   await visit(a, "admin");
   const sections = await a.locator("main nav button").allTextContents();

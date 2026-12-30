@@ -1,7 +1,7 @@
 "use client";
 import { useState, useId } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { copy, type Locale } from "@/lib/locale";
+import { copy, type Locale } from "@/i18n/locale";
 export function PasswordField({
   lang,
   current = false,

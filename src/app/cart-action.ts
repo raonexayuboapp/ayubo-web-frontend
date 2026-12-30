@@ -1,40 +1,49 @@
 "use server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { z } from "zod";
-import { ApiError, request, sessionCookie } from "@/lib/api";
-import type { Locale } from "@/lib/locale";
+import { ApiError, sessionCookie } from "@/services/api";
+import {
+  addGuest,
+  guestLines,
+  saveLines,
+  postItem,
+  transferGuest,
+} from "@/services/guest-cart";
+import type { Locale } from "@/i18n/locale";
 
 export async function addItem(
   lang: Locale,
   variant: number,
   quantity: number,
   company?: number,
+  product?: number,
 ) {
-  const body = z
-    .object({
-      variant_id: z.number().int().positive(),
-      quantity: z.number().int().min(1).max(99),
-    })
-    .safeParse({ variant_id: variant, quantity });
-  if (!body.success) return "failed" as const;
+  if (
+    !Number.isSafeInteger(variant) ||
+    variant < 1 ||
+    !Number.isInteger(quantity) ||
+    quantity < 1 ||
+    quantity > 99
+  )
+    return "failed" as const;
   const token = (await cookies()).get(sessionCookie)?.value;
-  if (!token) return "sign" as const;
   const code = lang === "de" ? "de" : "en";
-  try {
-    await request(
-      "/cart/items?lang=" + code,
-      z.object({
-        status: z.literal("ok"),
-        data: z.object({ cart: z.object({ items: z.array(z.unknown()) }) }),
-      }),
-      token,
-      body.data,
-    );
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) return "sign" as const;
-    if (e instanceof ApiError && e.status < 500) return "failed" as const;
-    return "basketCheck" as const;
+  if (!token) {
+    if (company || product === undefined) return "sign" as const;
+    try {
+      if (!(await addGuest(code, product, variant, quantity)))
+        return "failed" as const;
+    } catch {
+      return "failed" as const;
+    }
+  } else {
+    try {
+      await postItem(code, token, variant, quantity);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return "sign" as const;
+      if (e instanceof ApiError && e.status < 500) return "failed" as const;
+      return "cartCheck" as const;
+    }
   }
   redirect(
     "/" +
@@ -43,4 +52,26 @@ export async function addItem(
         ? "/checkout?company=" + company
         : "/cart"),
   );
+}
+
+export async function editGuest(lang: Locale, variant: number, form: FormData) {
+  const lines = await guestLines();
+  const line = lines.find((row) => row.variant === variant);
+  if (!line) return;
+  if (form.get("action") === "remove")
+    await saveLines(lines.filter((row) => row !== line));
+  else {
+    const quantity = Number(form.get("quantity"));
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) return;
+    line.quantity = quantity;
+    await saveLines(lines);
+  }
+  redirect(lang === "de" ? "/de/cart" : "/en/cart");
+}
+
+export async function retryGuest(lang: Locale) {
+  const token = (await cookies()).get(sessionCookie)?.value;
+  const code = lang === "de" ? "de" : "en";
+  if (token) await transferGuest(code, token, true);
+  redirect("/" + code + "/cart");
 }

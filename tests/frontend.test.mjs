@@ -9,7 +9,7 @@ import { chromium } from "playwright-core";
 test("production frontend with isolated PHP contract responses", async (t) => {
   const mobile = process.env.AYUBO_API_PROFILE === "mobile";
   const seen = [];
-  let productQuery;
+  let productQuery, profilePatch;
   const queries = [],
     writes = [];
   let added = null;
@@ -19,6 +19,24 @@ test("production frontend with isolated PHP contract responses", async (t) => {
     const send = (data) => res.end(JSON.stringify({ status: "ok", data }));
     if (mobile) {
       seen.push(req.method + " " + url.pathname);
+      if (url.pathname === "/api/profile") {
+        const user = {
+          first_name: "Anna",
+          last_name: "Meyer",
+          email: "customer@example.test",
+          mobile_number: "+49123456789",
+          birthday: "1990-05-04",
+          preferred_language: "de",
+        };
+        if (req.method === "PATCH") {
+          let body = "";
+          for await (const chunk of req) body += chunk;
+          profilePatch = JSON.parse(body);
+          return send({ user: { ...user, ...profilePatch } });
+        }
+        if (req.method === "DELETE") return send({});
+        return send({ user });
+      }
       if (url.pathname === "/api/admin/categories")
         return send({ categories: [{ id: 4, name: "Spices" }] });
       if (url.pathname === "/api/admin/products") {
@@ -33,6 +51,45 @@ test("production frontend with isolated PHP contract responses", async (t) => {
       }
       if (url.pathname === "/api/admin/orders")
         return send({ meta: { total: 37 }, orders: [], products: [] });
+      const voucher = {
+        id: 8,
+        state: "active",
+        balance_cents: 1500,
+        currency: "EUR",
+        suffix: "5678",
+      };
+      if (["/api/vouchers", "/api/checkout/vouchers"].includes(url.pathname))
+        return send({ vouchers: [voucher] });
+      if (url.pathname === "/api/vouchers/8")
+        return send({
+          voucher: { ...voucher, qr_payload: "AYV:TEST5678", code: "TEST5678" },
+        });
+      if (url.pathname === "/api/notifications")
+        return send({
+          items: [{ id: 2, title: "New delivery", message: "On the way" }],
+        });
+      if (url.pathname === "/api/notifications/2")
+        return send({ detail: { message: "Your parcel has shipped" } });
+      if (url.pathname === "/api/loyalty")
+        return send({ balance: 135, transactions: [] });
+      if (url.pathname === "/api/favourites")
+        return send({
+          products: [{ id: 8, name: "Ceylon tea", in_stock: true }],
+        });
+      if (
+        url.pathname === "/api/checkout/preview" &&
+        url.searchParams.get("voucher_ids") === "8" &&
+        url.searchParams.get("voucher_codes") === "ONE,TWO"
+      )
+        return send({
+          preview: {
+            can_checkout: true,
+            voucher: {
+              available: true,
+              pricing: { total_cents: 500, pay_cents: 0 },
+            },
+          },
+        });
       if (url.pathname === "/api/addresses") return send({ addresses: [] });
       if (url.pathname === "/api/shipping/quote")
         return send({
@@ -248,7 +305,7 @@ test("production frontend with isolated PHP contract responses", async (t) => {
             ? [
                 {
                   id: 1,
-                  name: "Basket item",
+                  name: "Cart item",
                   quantity: added.quantity,
                   line_total_cents: 1980,
                 },
@@ -266,8 +323,56 @@ test("production frontend with isolated PHP contract responses", async (t) => {
     };
     if (url.pathname === "/api/gift-vouchers")
       return send({ amounts: [option] });
-    if (url.pathname === "/api/membership-plans")
-      return send({ plans: [option] });
+    if (url.pathname === "/api/membership-plans") {
+      const status = req.headers.authorization?.slice(7);
+      const member = [
+        "active",
+        "paused",
+        "inactive",
+        "expired",
+        "cancelled",
+        "unknown",
+      ].includes(status);
+      return send({
+        plans: [{ ...option, id: 7, credit_cents: 1500, discount_percent: 10 }],
+        membership: member
+          ? {
+              plan_id: 7,
+              status,
+              member_number: "TEST-0042",
+              credit_cents: 700,
+              discount_percent: 10,
+              expires_at: "2031-05-12",
+            }
+          : null,
+      });
+    }
+    if (req.headers.authorization === "Bearer customer") {
+      if (url.pathname === "/api/vouchers/claim" && req.method === "POST") {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        if (JSON.parse(body).code !== "TEST-CODE") {
+          res.writeHead(422);
+          return res.end(
+            JSON.stringify({ errors: { code: "Invalid voucher code" } }),
+          );
+        }
+        return send({ claimed: true, voucher_id: 2, balance_cents: 1375 });
+      }
+      if (url.pathname === "/api/loyalty")
+        return send({ balance: 135, transactions: [] });
+      if (url.pathname === "/api/vouchers")
+        return send({
+          vouchers: [
+            {
+              id: 1,
+              balance_cents: 700,
+              kind: "membership_credit",
+              state: "active",
+            },
+          ],
+        });
+    }
     if (url.pathname === "/api/business/accounts")
       return send({
         accounts: [
@@ -470,7 +575,72 @@ test("production frontend with isolated PHP contract responses", async (t) => {
           await page.getByText("Calculate total", { exact: true }).click();
           await page.getByText(/Amount due/).waitFor();
           assert.ok(seen.includes("GET /api/checkout/preview"));
+          await page.getByLabel("Payment source").selectOption("gift_voucher");
+          await page.getByRole("checkbox", { name: /5678/ }).check();
+          await page.getByLabel(/Additional codes/).fill("ONE, TWO");
+          await page.getByText("Review quote", { exact: true }).click();
+          await page.getByText("Calculate total", { exact: true }).click();
+          await page.getByText(/Amount due/).waitFor();
           assert.ok(!seen.some((p) => p.startsWith("POST ")));
+          await page.goto(base + "/en/account", { waitUntil: "networkidle" });
+          assert.equal(
+            await page.locator("input[name=birthday]").inputValue(),
+            "1990-05-04",
+          );
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth + 1,
+            ),
+          );
+          await page.getByText("Clear birthday", { exact: true }).click();
+          await page
+            .locator("select[name=preferred_language]")
+            .selectOption("en");
+          await page.getByText("Save changes", { exact: true }).click();
+          await page.getByText("Profile updated.", { exact: true }).waitFor();
+          assert.equal(profilePatch.birthday, null);
+          assert.equal(profilePatch.preferred_language, "en");
+          assert.ok(!("email" in profilePatch));
+          const visit = (name) =>
+            page
+              .locator("aside")
+              .getByRole("button", { name, exact: true })
+              .click();
+          await visit("Vouchers");
+          await page.getByText("View voucher", { exact: true }).click();
+          await page.getByText(/TEST5678/).waitFor();
+          await page.locator("#profile-panel svg").first().waitFor();
+          await visit("Inbox");
+          await page.getByText("Open message").click();
+          await page.getByText("Your parcel has shipped").waitFor();
+          await visit("Loyalty points");
+          await page.getByText("135", { exact: true }).waitFor();
+          await visit("Favourites");
+          await page.getByText("Ceylon tea", { exact: true }).waitFor();
+          await visit("Addresses");
+          for (const field of [
+            "company",
+            "region",
+            "address_line2",
+            "country_code",
+            "is_default",
+          ])
+            await page.locator("main [name=" + field + "]").waitFor();
+
+          await page.locator("aside").getByText("Delete account").click();
+          await page
+            .locator("input[name=current_password]")
+            .fill("test-password");
+          page.once("dialog", (dialog) => dialog.dismiss());
+          await page
+            .locator(
+              "#profile-panel button[type=submit], #profile-panel button:not([type])",
+            )
+            .last()
+            .click();
+          assert.ok(!seen.includes("DELETE /api/profile"));
+          await page.goto(base + "/de/account", { waitUntil: "networkidle" });
+          await page.getByLabel("Bevorzugte Sprache").waitFor();
         } finally {
           await browser.close();
         }
@@ -484,6 +654,56 @@ test("production frontend with isolated PHP contract responses", async (t) => {
     assert.match(await (await get("/en")).text(), /A taste of/);
     assert.equal((await get("/fr")).status, 404);
   });
+  await t.test(
+    "Family plans, member status and account shortcuts",
+    async () => {
+      const family = async (token) =>
+        (await get("/en/membership", token)).text();
+      const guest = await family();
+      assert.match(guest, /Sign in to join/);
+      assert.match(guest, /tab=membership(?:&amp;|&)plan=31/);
+      assert.match(guest, /account\?tab=vouchers/);
+      assert.match(guest, /account\?tab=loyalty/);
+      assert.doesNotMatch(guest, /TEST-0042/);
+      const active = await family("active");
+      assert.match(active, /TEST-0042/);
+      assert.match(active, /Current plan/);
+      assert.match(active, /€7\.00/);
+      assert.match(active, /Open wallet/);
+      for (const status of ["active", "paused", "cancelled", "unknown"])
+        assert.doesNotMatch(await family(status), /Join plan/);
+      assert.match(await family("inactive"), /Renew membership/);
+      assert.match(await family("expired"), /Join plan/);
+      assert.match(await family("customer"), /Join plan/);
+      assert.match(
+        await (await get("/en/account?tab=vouchers", "customer")).text(),
+        /Membership credit/,
+      );
+      assert.match(
+        await (await get("/de/account?tab=loyalty", "customer")).text(),
+        /135/,
+      );
+      assert.match(
+        await (await get("/en/account?tab=loyalty")).text(),
+        /Sign in to see your loyalty points/,
+      );
+    },
+  );
+  await t.test(
+    "gift voucher amounts, wallet shortcuts and claiming",
+    async () => {
+      const gifts = await (await get("/en/gifts")).text();
+      assert.match(gifts, /href="#vouchers"/);
+      assert.match(gifts, /account\?tab=vouchers#profile-panel/);
+      assert.match(gifts, /Claim a code/);
+      assert.match(gifts, /Select voucher · €15\.00/);
+      assert.match(gifts, /href="#how-it-works"/);
+      const german = await (await get("/de/gifts", "customer")).text();
+      assert.match(german, /Code einlösen/);
+      assert.match(german, /Gutschein auswählen · 15,00\s*€/);
+      assert.match(german, /\/de\/account\?tab=vouchers/);
+    },
+  );
   await t.test("catalogue and malformed response", async () => {
     assert.match(await (await get("/de/shop")).text(), /Fixture-de/);
     assert.match(
@@ -535,7 +755,79 @@ test("production frontend with isolated PHP contract responses", async (t) => {
       assert.equal((await get("/en/shop/99")).status, 404);
       for (const path of ["membership", "gifts"])
         assert.match(await (await get("/en/" + path)).text(), /Test option/);
-      assert.match(await (await get("/en/cart")).text(), /Sign in to use/);
+      assert.match(
+        await (await get("/en/cart")).text(),
+        /Your cart is empty\./,
+      );
+      assert.match(
+        await (await get("/en/cart", "customer")).text(),
+        /Your cart is empty\./,
+      );
+    },
+  );
+  await t.test(
+    "gift voucher dialogs in Chrome",
+    { skip: !process.env.BROWSER_TEST },
+    async () => {
+      const browser = await chromium.launch({
+        channel: "chrome",
+        headless: true,
+      });
+      try {
+        const base = "http://127.0.0.1:" + port;
+        const page = await browser.newPage({
+          viewport: { width: 390, height: 844 },
+        });
+        page.setDefaultTimeout(8000);
+        const dialog = page.getByRole("dialog");
+        const press = (name) =>
+          dialog.getByRole("button", { name, exact: true }).click();
+        await page.goto(base + "/en/gifts", { waitUntil: "networkidle" });
+        await page.getByRole("button", { name: /Claim a code/ }).click();
+        await dialog
+          .getByRole("button", { name: "Sign in", exact: true })
+          .waitFor();
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        await page.context().addCookies([
+          {
+            name: "ayubo_session",
+            value: "customer",
+            url: base,
+            httpOnly: true,
+          },
+        ]);
+        await page.reload({ waitUntil: "networkidle" });
+        await page.getByRole("button", { name: /Claim a code/ }).click();
+        const code = dialog.getByLabel("Voucher code");
+        await code.fill("invalid");
+        await press("Claim voucher");
+        await dialog.getByText("Invalid voucher code").waitFor();
+        await code.fill(" TEST-CODE ");
+        await press("Claim voucher");
+        await dialog.getByText(/Voucher balance · €13\.75/).waitFor();
+        assert.match(
+          await dialog
+            .getByRole("link", { name: "Open my wallet" })
+            .getAttribute("href"),
+          /tab=vouchers/,
+        );
+        await press("Close");
+        await page.getByRole("button", { name: /Select voucher/ }).click();
+        assert.ok(
+          await dialog
+            .getByRole("button", { name: "Decrease quantity" })
+            .isDisabled(),
+        );
+        await press("Increase quantity");
+        await dialog.getByText("€30.00").waitFor();
+        await press("Add to cart");
+        await page.waitForURL("**/en/cart");
+        assert.deepEqual(added, { variant_id: 31, quantity: 2 });
+      } finally {
+        added = null;
+        await browser.close();
+      }
     },
   );
   await t.test(
@@ -652,9 +944,14 @@ test("production frontend with isolated PHP contract responses", async (t) => {
         await page.getByRole("button", { name: "C", exact: true }).click();
         await page.getByText("Out of stock", { exact: true }).waitFor();
         await page.getByRole("button", { name: "100 g" }).click();
-        await page.getByRole("button", { name: "Add to basket" }).click();
-        await page.getByRole("alert").filter({ hasText: "Sign in" }).waitFor();
+        await page.getByRole("button", { name: "Add to cart" }).click();
+        await page.waitForURL("**/en/cart");
+        await page.getByText("Continue to checkout").waitFor();
         assert.equal(added, null);
+        await page.getByRole("button", { name: "Remove", exact: true }).click();
+        await page.getByText("Your cart is empty.").waitFor();
+        await page.goto(base + "/en/shop/20", { waitUntil: "networkidle" });
+        await page.getByRole("button", { name: "100 g" }).click();
         await page.context().addCookies([
           {
             name: "ayubo_session",
@@ -665,9 +962,9 @@ test("production frontend with isolated PHP contract responses", async (t) => {
         ]);
         await page.setViewportSize({ width: 1366, height: 860 });
         await page.getByRole("spinbutton").fill("2");
-        await page.getByRole("button", { name: "Add to basket" }).click();
+        await page.getByRole("button", { name: "Add to cart" }).click();
         await page.waitForURL("**/en/cart");
-        await page.getByText(/Basket item/).waitFor();
+        await page.getByText(/Cart item/).waitFor();
         assert.deepEqual(added, { variant_id: 32, quantity: 2 });
         await page.goto(base + "/en/trade", { waitUntil: "networkidle" });
         await page
@@ -675,7 +972,7 @@ test("production frontend with isolated PHP contract responses", async (t) => {
           .first()
           .waitFor();
         assert.equal(await page.getByRole("spinbutton").inputValue(), "10");
-        await page.getByRole("button", { name: "Add to basket" }).click();
+        await page.getByRole("button", { name: "Add to cart" }).click();
         await page.waitForURL("**/checkout?company=4");
         assert.deepEqual(added, { variant_id: 32, quantity: 10 });
         await page

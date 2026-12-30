@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import type { Locale } from "@/lib/locale";
+import type { Locale } from "@/i18n/locale";
 import { title, type Row } from "./forms";
 
 const menu = [
@@ -55,12 +55,18 @@ export function ConsoleMenu({
   lang,
   summary,
   children,
+  section: currentSection,
+  onSectionChange,
 }: {
   lang: Locale;
   summary: Row;
   children: (key: string) => ReactNode;
+  section?: string;
+  onSectionChange?: (section: string) => void;
 }) {
-  const [section, open] = useState("");
+  const [localSection, setSection] = useState("");
+  const section = currentSection ?? localSection;
+  const open = onSectionChange ?? setSection;
   const router = useRouter();
   const [waiting, start] = useTransition();
   const de = lang === "de",

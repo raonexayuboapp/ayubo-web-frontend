@@ -5,8 +5,8 @@ import { useState, useTransition } from "react";
 import { type Row, rows, record, Command, Fields } from "./forms";
 import { Pay, Address } from "./customer";
 import { invoke } from "@/app/commerce";
-import type { Locale } from "@/lib/locale";
-import { price } from "@/lib/store";
+import type { Locale } from "@/i18n/locale";
+import { price } from "@/utils/store";
 import { Button } from "./ui/button";
 
 export function Place({
@@ -28,7 +28,19 @@ export function Place({
   if (order.id)
     return (
       <article>
+        <p className="text-sm font-semibold text-primary">
+          {de ? "Bestellung eingegangen" : "Order received"}
+        </p>
         <h3>{String(order.number)}</h3>
+        <strong>{price(total, currency, lang)}</strong>
+        {order.payment_status === "paid" && (
+          <a
+            className="block underline"
+            href={"/receipt/" + order.id + "?lang=" + lang}
+          >
+            {de ? "Beleg herunterladen" : "Download receipt"} ↓
+          </a>
+        )}
         <p>{String(order.payment_status)}</p>
         {order.payment_status === "unpaid" && (
           <Pay lang={lang} id={Number(order.id)} onPaid={setOrder} />
@@ -188,7 +200,7 @@ export function Trade({ lang, accounts }: { lang: Locale; accounts: Row[] }) {
             >
               {de
                 ? "Großhandelspreise für den Warenkorb"
-                : "Quote my basket at wholesale prices"}{" "}
+                : "Quote my cart at wholesale prices"}{" "}
               →
             </Link>
           )}
@@ -217,18 +229,32 @@ export function Checkout({
   company: number;
   addresses: Row[];
 }) {
+  const [locations, setLocations] = useState(addresses);
+  const [wallet, setWallet] = useState<Row[]>([]),
+    [selected, pick] = useState<number[]>([]);
   const de = lang === "de",
-    [address, setAddress] = useState(Number(addresses[0]?.id) || 0);
+    [address, setAddress] = useState(
+      Number((addresses.find((a) => a.is_default) ?? addresses[0])?.id) || 0,
+    );
   const [source, choose] = useState("transaction"),
     [code, setCode] = useState("");
   const [quote, save] = useState<Row>(),
     [error, show] = useState(""),
     [pending, start] = useTransition();
+  const codes = code
+    .split(/[,;\n]+/)
+    .map((c) => c.trim())
+    .filter(Boolean);
   const input: Row = {
     payment_source: source,
     ...(address ? { shipping_address_id: address } : {}),
     ...(company ? { business_account_id: company } : {}),
-    ...(source === "gift_voucher" ? { voucher_code: code } : {}),
+    ...(source === "gift_voucher"
+      ? {
+          ...(codes.length ? { voucher_codes: codes } : {}),
+          ...(selected.length ? { voucher_ids: selected } : {}),
+        }
+      : {}),
   };
   const reset = () => {
     save(undefined);
@@ -236,6 +262,18 @@ export function Checkout({
   };
   function review() {
     reset();
+    if (
+      source === "gift_voucher" &&
+      ((!codes.length && !selected.length) ||
+        codes.length + selected.length > 5)
+    ) {
+      show(
+        de
+          ? "Wähle 1 bis 5 Gutscheine."
+          : "Choose between one and five vouchers.",
+      );
+      return;
+    }
     start(async () => {
       const r = await invoke(
         lang,
@@ -262,7 +300,7 @@ export function Checkout({
     });
   }
   return (
-    <section className="work max-w-2xl">
+    <section className="work items-start lg:grid-cols-2">
       <article>
         <label>
           {de ? "Lieferadresse" : "Delivery address"}
@@ -274,7 +312,7 @@ export function Checkout({
             }}
           >
             <option value={0}>—</option>
-            {addresses.map((a) => (
+            {locations.map((a) => (
               <option key={Number(a.id)} value={Number(a.id)}>
                 {String(a.street)}, {String(a.city)}
               </option>
@@ -287,7 +325,14 @@ export function Checkout({
             lang={lang}
             done={(r) => {
               reset();
-              setAddress(Number(record(r.address).id));
+              const saved = record(r.address);
+              if (saved.id) {
+                setLocations((old) => [
+                  saved,
+                  ...old.filter((a) => a.id !== saved.id),
+                ]);
+                setAddress(Number(saved.id));
+              }
             }}
           />
         </details>
@@ -299,6 +344,12 @@ export function Checkout({
               onChange={(e) => {
                 reset();
                 choose(e.target.value);
+                if (e.target.value === "gift_voucher")
+                  start(async () => {
+                    const r = await invoke(lang, "GET checkout/vouchers");
+                    if (r.ok) setWallet(rows(record(r.data).vouchers));
+                    else show(r.error);
+                  });
               }}
             >
               <option value="transaction">
@@ -321,16 +372,50 @@ export function Checkout({
           </p>
         )}
         {source === "gift_voucher" && (
-          <label>
-            {de ? "Gutscheincode" : "Voucher code"}
-            <input
-              value={code}
-              onChange={(e) => {
-                reset();
-                setCode(e.target.value);
-              }}
-            />
-          </label>
+          <fieldset className="grid gap-3">
+            <legend className="font-semibold">
+              {de ? "Gutscheine" : "Vouchers"}
+            </legend>
+            {wallet.map((v) => (
+              <label
+                className="flex items-center gap-3 rounded-xl bg-primary/5 p-3"
+                key={Number(v.id)}
+              >
+                <input
+                  type="checkbox"
+                  className="!m-0 !w-auto"
+                  checked={selected.includes(Number(v.id))}
+                  onChange={(e) => {
+                    reset();
+                    const id = Number(v.id);
+                    pick(
+                      e.target.checked
+                        ? [...selected, id]
+                        : selected.filter((n) => n !== id),
+                    );
+                  }}
+                />
+                •••• {String(v.suffix ?? v.id)} ·{" "}
+                {price(
+                  Number(v.balance_cents),
+                  String(v.currency ?? "EUR"),
+                  lang,
+                )}
+              </label>
+            ))}
+            <label>
+              {de
+                ? "Weitere Codes, mit Komma trennen (max. 5)"
+                : "Additional codes, separated by commas (up to 5 total)"}
+              <input
+                value={code}
+                onChange={(e) => {
+                  reset();
+                  setCode(e.target.value);
+                }}
+              />
+            </label>
+          </fieldset>
         )}
         <Button disabled={pending} onClick={review}>
           {de ? "Angebot prüfen" : "Review quote"}
@@ -421,7 +506,7 @@ function Review({
               ) {
                 show(
                   String(
-                    plan.reason ?? (de ? "Warenkorb prüfen" : "Check basket"),
+                    plan.reason ?? (de ? "Warenkorb prüfen" : "Check cart"),
                   ),
                 );
                 save(undefined);

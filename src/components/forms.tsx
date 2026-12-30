@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { invoke } from "@/app/commerce";
-import type { Locale } from "@/lib/locale";
+import type { Locale } from "@/i18n/locale";
 import { Button } from "./ui/button";
 export type Row = Record<string, unknown>;
 export const record = (v: unknown): Row =>
@@ -78,6 +78,21 @@ export function Command({
         const form = event.currentTarget,
           values: Row = { ...body };
         for (const [k, v] of new FormData(form)) {
+          if (
+            operation.includes("addresses") &&
+            ["company", "address_line2", "region"].includes(k)
+          ) {
+            values[k] = String(v).trim() || null;
+            continue;
+          }
+          if (k === "is_default") {
+            values[k] = true;
+            continue;
+          }
+          if (k === "postal_code") {
+            values[k] = String(v).trim().toUpperCase().replace(/\s+/g, " ");
+            continue;
+          }
           if (v === "") continue;
           const field = form.elements.namedItem(k);
           values[k] =
@@ -129,6 +144,9 @@ const labels: Record<string, string> = {
   password_confirmation: "Passwort bestätigen",
   company_name: "Firma",
   vat_number: "USt-IdNr.",
+  company: "Firma",
+  address_line2: "Adresszusatz",
+  region: "Region",
   recipient: "Empfänger",
   street: "Straße",
   postal_code: "PLZ",
