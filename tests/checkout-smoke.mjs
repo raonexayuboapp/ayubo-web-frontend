@@ -127,7 +127,7 @@ try {
   });
   await run("retail order", async () => {
     await go(c, "shop/2");
-    await btn(c, "Add to basket").click();
+    await btn(c, "Add to cart").click();
     await c.waitForURL("**/cart");
     await go(c, "checkout");
     await btn(c, "Review quote").click();
@@ -153,7 +153,7 @@ try {
     const quote = c
         .locator("article")
         .filter({ hasText: "Test " + uid })
-        .getByText("Quote my basket", { exact: false })
+        .getByText("Quote my cart", { exact: false })
         .last(),
       company = new URL(
         await quote.getAttribute("href"),
@@ -173,7 +173,7 @@ try {
     });
     await submit(tier, "Save");
     await go(c, "shop/2");
-    await btn(c, "Add to basket").click();
+    await btn(c, "Add to cart").click();
     await c.waitForURL("**/cart");
     await go(c, "checkout?company=" + company);
     await btn(c, "Review quote").click();
