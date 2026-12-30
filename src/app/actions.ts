@@ -1,11 +1,24 @@
 "use server";
+import { transferGuest } from "@/services/guest-cart";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ApiError, login, logout, sessionCookie } from "@/lib/api";
-import { credentials } from "@/lib/credentials";
-import type { Locale } from "@/lib/locale";
+import { z } from "zod";
+import {
+  request,
+  ApiError,
+  login,
+  logout,
+  sessionCookie,
+} from "@/services/api";
+import { credentials } from "@/services/credentials";
+import type { Locale } from "@/i18n/locale";
 
-export async function signIn(lang: Locale, input: unknown) {
+export async function signIn(
+  lang: Locale,
+  input: unknown,
+  tab?: string,
+  plan?: string,
+) {
   const parsed = credentials.safeParse(input);
   if (!parsed.success) return "invalid" as const;
   try {
@@ -24,7 +37,20 @@ export async function signIn(lang: Locale, input: unknown) {
     if (e instanceof ApiError && e.status === 403) return "denied" as const;
     return "offline" as const;
   }
-  redirect(lang === "en" ? "/en/account" : "/de/account");
+  const base = lang === "en" ? "/en" : "/de";
+  const token = (await cookies()).get(sessionCookie)!.value;
+  const merge = await transferGuest(lang === "de" ? "de" : "en", token);
+  if (merge.pending || (merge.changed && !tab)) redirect(base + "/cart");
+  // Setting the session cookie refreshes the current page without losing an open voucher dialog.
+  if (tab === "inline") return;
+  if (tab === "membership") {
+    if (typeof plan === "string" && /^[1-9]\d{0,15}$/.test(plan))
+      redirect(`${base}/membership?plan=${plan}#plan-${plan}`);
+    redirect(base + "/membership#plans");
+  }
+  if (tab === "vouchers" || tab === "loyalty")
+    redirect(base + "/account?tab=" + tab + "#profile-panel");
+  redirect(base + "/account");
 }
 export async function signOut(lang: Locale) {
   const jar = await cookies();
@@ -42,4 +68,25 @@ export async function signOut(lang: Locale) {
     (lang === "en" ? "/en/account" : "/de/account") +
       (warning ? "?local=1" : ""),
   );
+}
+
+export async function closeAccount(lang: Locale, password: string) {
+  const jar = await cookies(),
+    token = jar.get(sessionCookie)?.value;
+  if (!token) return 401;
+  if (typeof password !== "string" || !password) return 422;
+  try {
+    await request(
+      "/profile",
+      z.object({ status: z.literal("ok") }),
+      token,
+      { password },
+      "DELETE",
+      lang,
+    );
+  } catch (error) {
+    return error instanceof ApiError ? error.status : 503;
+  }
+  jar.delete(sessionCookie);
+  redirect(lang === "de" ? "/de" : "/en");
 }
