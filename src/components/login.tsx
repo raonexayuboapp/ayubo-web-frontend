@@ -3,13 +3,21 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { signIn } from "@/app/actions";
-import { copy, type Locale } from "@/lib/locale";
-import { credentials, type Credentials } from "@/lib/credentials";
+import { copy, type Locale } from "@/i18n/locale";
+import { credentials, type Credentials } from "@/services/credentials";
 import Link from "next/link";
 import { PasswordField } from "./password-field";
 import { Button } from "./ui/button";
 
-export function Login({ lang }: { lang: Locale }) {
+export function Login({
+  lang,
+  tab,
+  plan,
+}: {
+  lang: Locale;
+  tab?: string;
+  plan?: string;
+}) {
   const t = copy[lang];
   const [error, setError] = useState("");
   const {
@@ -24,7 +32,7 @@ export function Login({ lang }: { lang: Locale }) {
         async (values) => {
           setError("");
           try {
-            const code = await signIn(lang, values);
+            const code = await signIn(lang, values, tab, plan);
             if (code) setError(t[code]);
           } catch {
             setError(t.offline);

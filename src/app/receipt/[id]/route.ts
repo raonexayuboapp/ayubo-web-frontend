@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { request, sessionCookie, viewer } from "@/lib/api";
+import { request, sessionCookie, viewer } from "@/services/api";
 import { z } from "zod";
 export async function GET(
   req: Request,

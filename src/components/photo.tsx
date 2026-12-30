@@ -2,7 +2,15 @@
 import { useState } from "react";
 import Image from "next/image";
 import { Leaf } from "lucide-react";
-export function Photo({ src, alt }: { src?: string | null; alt: string }) {
+export function Photo({
+  src,
+  alt,
+  cover = false,
+}: {
+  src?: string | null;
+  alt: string;
+  cover?: boolean;
+}) {
   const [broken, setBroken] = useState("");
   const valid = src && (/^https?:\/\//i.test(src) || /^\/(?!\/)/.test(src));
   return valid && broken !== src ? (
@@ -12,7 +20,7 @@ export function Photo({ src, alt }: { src?: string | null; alt: string }) {
       fill
       unoptimized
       referrerPolicy="no-referrer"
-      className="object-contain transition-transform duration-500 group-hover:scale-105"
+      className={`${cover ? "object-cover" : "object-contain"} transition-transform duration-500 group-hover:scale-105`}
       onError={() => setBroken(src)}
     />
   ) : (

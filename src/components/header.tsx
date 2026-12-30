@@ -2,10 +2,18 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { UserRound, ShoppingBag, Search, Menu, X } from "lucide-react";
-import { copy, type Locale } from "@/lib/locale";
-import { words } from "@/lib/store";
+import { useState, useEffect } from "react";
+import {
+  Moon,
+  Sun,
+  UserRound,
+  ShoppingBag,
+  Search,
+  Menu,
+  X,
+} from "lucide-react";
+import { copy, type Locale } from "@/i18n/locale";
+import { words } from "@/utils/store";
 
 export function Header({ lang }: { lang: Locale }) {
   const path = usePathname(),
@@ -14,6 +22,12 @@ export function Header({ lang }: { lang: Locale }) {
     base = "/" + lang;
   const [panel, set] = useState(""),
     other = lang === "en" ? "de" : "en";
+  useEffect(() => {
+    try {
+      document.documentElement.dataset.theme =
+        localStorage.getItem("ayubo-theme") ?? "light";
+    } catch {}
+  }, []);
   const toggle = (key: string) => set(panel === key ? "" : key);
   const links = [
     ["", t.home],
@@ -46,10 +60,11 @@ export function Header({ lang }: { lang: Locale }) {
       </button>
       <Link href={base} aria-label={"Ayubo Organics · " + t.home}>
         <Image
-          src="/logo.png"
+          unoptimized
+          src="/ayubo-organics-2cc0c9c5.png"
           alt="Ayubo Organics"
           width={110}
-          height={60}
+          height={62}
           className="w-20 lg:w-28"
           priority
         />
@@ -66,7 +81,7 @@ export function Header({ lang }: { lang: Locale }) {
           </Link>
         ))}
       </nav>
-      <div className="flex items-center gap-3 sm:gap-6">
+      <div className="flex items-center gap-2 sm:gap-3 xl:gap-5">
         <button
           aria-label={t.switch}
           lang={other}
@@ -87,6 +102,21 @@ export function Header({ lang }: { lang: Locale }) {
           onClick={() => toggle("search")}
         >
           <Search size={20} />
+        </button>
+        <button
+          className="theme-toggle"
+          aria-label={lang === "de" ? "Farbschema wechseln" : "Switch theme"}
+          onClick={() => {
+            const root = document.documentElement;
+            root.dataset.theme =
+              root.dataset.theme === "dark" ? "light" : "dark";
+            try {
+              localStorage.setItem("ayubo-theme", root.dataset.theme);
+            } catch {}
+          }}
+        >
+          <Moon size={18} />
+          <Sun size={18} />
         </button>
         <Link aria-label={t.account} href={base + "/account"}>
           <UserRound size={20} />
