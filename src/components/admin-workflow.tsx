@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
-import type { Locale } from "@/lib/locale";
-import { price } from "@/lib/store";
+import type { Locale } from "@/i18n/locale";
+import { price } from "@/utils/store";
 import { invoke } from "@/app/commerce";
 import { record, rows, title, type Row } from "./forms";
 

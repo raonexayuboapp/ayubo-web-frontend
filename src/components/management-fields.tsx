@@ -1,10 +1,10 @@
 "use client";
-import { useMobileApi } from "./api-profile";
-import { price } from "@/lib/store";
+import { useMobileApi } from "@/providers/api-profile";
+import { price } from "@/utils/store";
 import { Money, Benefits } from "./admin-inputs";
 import { Photo } from "./photo";
 import { invoke } from "@/app/commerce";
-import type { Locale } from "@/lib/locale";
+import type { Locale } from "@/i18n/locale";
 import { useState } from "react";
 import { title, type Row, record, rows } from "./forms";
 const fields: Record<string, string> = {
