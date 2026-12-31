@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Heart, ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Photo } from "./photo";
@@ -45,6 +46,22 @@ export function Summary({ value, lang }: { value: unknown; lang: Locale }) {
     points: "Punkte",
     amount: "Betrag",
     type: "Typ",
+    product_name: "Produktname",
+    offer: "Angebot",
+    prices: "Preise",
+    original: "Ursprünglicher Preis",
+    discounted: "Reduzierter Preis",
+    ends_at: "Endet am",
+    tracking: "Sendungsverfolgung",
+    carrier: "Versanddienstleister",
+    starts_at: "Beginnt am",
+    purchased_at: "Gekauft am",
+    renewed: "Verlängert",
+    discount_percent: "Rabatt (%)",
+    credit: "Guthaben",
+    paid: "Bezahlt",
+    value: "Wert",
+    refunded: "Erstattet",
   };
   return (
     <dl className="grid min-w-0 gap-3 text-sm">
@@ -128,6 +145,155 @@ export function AccountList({
       </article>
     );
   const entries = rows(data[field]);
+  if (tab === "favourites")
+    return (
+      <article className="rounded-3xl shadow-sm shadow-black/5 sm:p-8">
+        <div className="mb-6 flex items-center gap-3 border-b border-primary/15 pb-5">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+            <Heart size={22} aria-hidden />
+          </span>
+          <div>
+            <h2 className="font-serif text-2xl tracking-tight sm:text-3xl">
+              {t("Favourites", "Favoriten")}
+            </h2>
+            <p className="mt-1 text-sm text-forest/70">
+              {Number(record(data.meta).total ?? entries.length).toLocaleString(
+                lang,
+              )}{" "}
+              {Number(record(data.meta).total ?? entries.length) === 1
+                ? t("saved product", "gespeichertes Produkt")
+                : t("saved products", "gespeicherte Produkte")}
+            </p>
+          </div>
+        </div>
+        {entries.length ? (
+          <div className="@container">
+            <div className="grid gap-3 @3xl:grid-cols-2">
+              {entries.map((r, i) => {
+                const name = String(r.name ?? "");
+                const variants = Number(r.variant_count ?? 0);
+                const currency = String(r.currency ?? "EUR");
+                const discounted =
+                  r.price_cents != null &&
+                  Number(r.original_price_cents) > Number(r.price_cents);
+                return (
+                  <div
+                    key={String(r.id ?? i)}
+                    className="grid min-w-0 grid-cols-[5.25rem_minmax(0,1fr)] gap-3 rounded-2xl border border-primary/15 p-3 transition-colors hover:border-primary/35 @sm:grid-cols-[7rem_minmax(0,1fr)] @sm:gap-4"
+                  >
+                    <Link
+                      href={"/" + lang + "/shop/" + r.id}
+                      className="group relative aspect-square self-start overflow-hidden rounded-xl bg-primary/5"
+                      aria-label={name}
+                    >
+                      <Photo src={String(r.image_url ?? "")} alt="" />
+                    </Link>
+                    <div className="grid min-w-0 content-start gap-2">
+                      <Link
+                        href={"/" + lang + "/shop/" + r.id}
+                        className="font-semibold leading-snug [overflow-wrap:anywhere] hover:text-primary"
+                      >
+                        {name}
+                      </Link>
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+                        {r.price_cents != null && (
+                          <span className="font-bold text-primary">
+                            {variants > 1 && t("From ", "Ab ")}
+                            {price(Number(r.price_cents), currency, lang)}
+                          </span>
+                        )}
+                        {discounted && (
+                          <del className="text-xs text-forest/60">
+                            {price(
+                              Number(r.original_price_cents),
+                              currency,
+                              lang,
+                            )}
+                          </del>
+                        )}
+                        {discounted && (
+                          <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary">
+                            −
+                            {Math.round(
+                              (1 -
+                                Number(r.price_cents) /
+                                  Number(r.original_price_cents)) *
+                                100,
+                            )}
+                            %
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-forest/75">
+                        {typeof r.in_stock === "boolean" && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className={
+                                "size-2 rounded-full " +
+                                (r.in_stock ? "bg-primary" : "bg-amber-500")
+                              }
+                              aria-hidden
+                            />
+                            {r.in_stock
+                              ? t("In stock", "Auf Lager")
+                              : t("Out of stock", "Ausverkauft")}
+                          </span>
+                        )}
+                        {variants > 0 && (
+                          <span>
+                            {variants}{" "}
+                            {variants === 1
+                              ? t("option", "Variante")
+                              : t("options", "Varianten")}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-primary/10 pt-2 text-xs font-semibold">
+                        <Link
+                          href={"/" + lang + "/shop/" + r.id}
+                          className="inline-flex items-center gap-1 py-2 text-primary hover:underline"
+                        >
+                          {t("View product", "Zum Produkt")}
+                          <ArrowRight size={14} aria-hidden />
+                        </Link>
+                        <Command
+                          lang={lang}
+                          operation="DELETE products/{id}/favourite"
+                          id={Number(r.id)}
+                          label={t("Remove favourite", "Favorit entfernen")}
+                          done={reload}
+                          buttonClassName="min-h-8 rounded-md bg-transparent px-0 text-xs text-forest/70 hover:bg-transparent hover:text-primary hover:underline"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="grid justify-items-center gap-4 rounded-2xl bg-primary/5 px-5 py-10 text-center">
+            <Heart size={30} className="text-primary" aria-hidden />
+            <p className="font-serif text-xl">
+              {t("No favourites yet", "Noch keine Favoriten")}
+            </p>
+            <p className="max-w-sm text-sm text-forest/70">
+              {t(
+                "Save products you love and find them here later.",
+                "Speichere deine Lieblingsprodukte und finde sie später hier wieder.",
+              )}
+            </p>
+            <Link
+              className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-white"
+              href={"/" + lang + "/shop"}
+            >
+              {t("Explore the shop", "Shop entdecken")}
+              <ArrowRight size={16} aria-hidden />
+            </Link>
+          </div>
+        )}
+      </article>
+    );
   if (detail.id)
     return (
       <article>
@@ -212,44 +378,12 @@ export function AccountList({
       )}
       <div
         className={
-          "grid min-w-0 gap-4 " +
-          (["favourites", "vouchers"].includes(tab) ? "sm:grid-cols-2" : "")
+          "grid min-w-0 gap-4 " + (tab === "vouchers" ? "sm:grid-cols-2" : "")
         }
       >
         {entries.map((r, i) => (
           <article key={String(r.id ?? i)}>
-            {tab === "favourites" ? (
-              <>
-                <Link
-                  href={"/" + lang + "/shop/" + r.id}
-                  className="group block"
-                >
-                  <div className="relative mb-4 aspect-[4/3]">
-                    <Photo
-                      src={String(r.image_url ?? "")}
-                      alt={String(r.name)}
-                    />
-                  </div>
-                  <h3>{String(r.name)}</h3>
-                  {r.price_cents != null &&
-                    price(
-                      Number(r.price_cents),
-                      String(r.currency ?? "EUR"),
-                      lang,
-                    )}
-                  {r.in_stock === false && (
-                    <p>{t("Out of stock", "Ausverkauft")}</p>
-                  )}
-                </Link>
-                <Command
-                  lang={lang}
-                  operation="DELETE products/{id}/favourite"
-                  id={Number(r.id)}
-                  label={t("Remove favourite", "Favorit entfernen")}
-                  done={reload}
-                />
-              </>
-            ) : tab === "loyalty" ? (
+            {tab === "loyalty" ? (
               <div className="flex justify-between gap-3">
                 <div>
                   <strong>

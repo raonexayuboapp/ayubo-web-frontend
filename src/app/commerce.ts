@@ -27,6 +27,8 @@ const customerActions = [
   "POST orders/{id}/cancel",
   "POST payments/{id}/paypal/capture",
   "GET notifications",
+  "GET notifications/unread",
+  "POST notifications/acknowledge",
   "GET notifications/{id}",
   "GET checkout/vouchers",
   "POST notifications/read-all",
@@ -131,4 +133,110 @@ export async function invoke(
               ")";
     return { ok: false as const, error, code };
   }
+}
+
+export async function walletVouchers(lang: Locale) {
+  const first = await invoke(lang, "GET vouchers", 0, {
+    page: 1,
+    per_page: 50,
+  });
+  if (!first.ok) return first;
+  const schema = z.object({
+    vouchers: z.array(z.record(z.string(), z.unknown())),
+    meta: z.object({ total_pages: z.number().int().positive() }).optional(),
+  });
+  const invalid = {
+    ok: false as const,
+    code: 503,
+    error:
+      lang === "de"
+        ? "Gutscheine konnten nicht geladen werden."
+        : "Could not load vouchers.",
+  };
+  const parsed = schema.safeParse(first.data);
+  if (!parsed.success) return invalid;
+  const vouchers = new Map(
+    parsed.data.vouchers.map((voucher) => [voucher.id, voucher]),
+  );
+  const pages = parsed.data.meta?.total_pages ?? 1;
+  for (let page = 2; page <= pages; page++) {
+    const result = await invoke(lang, "GET vouchers", 0, {
+      page,
+      per_page: 50,
+    });
+    if (!result.ok) return result;
+    const next = schema.safeParse(result.data);
+    if (!next.success) return invalid;
+    for (const voucher of next.data.vouchers) vouchers.set(voucher.id, voucher);
+  }
+  return {
+    ok: true as const,
+    data: { vouchers: Array.from(vouchers.values()) },
+  };
+}
+
+export async function loyaltyHistory(lang: Locale) {
+  const fetchPage = (page: number) =>
+    invoke(lang, "GET loyalty", 0, { page, per_page: 50 });
+  const schema = z.object({
+    balance: z.number(),
+    transactions: z.array(z.record(z.string(), z.unknown())),
+    meta: z.object({ total_pages: z.number().int().positive() }).optional(),
+  });
+  const invalid = {
+    ok: false as const,
+    code: 503,
+    error:
+      lang === "de"
+        ? "Treuepunkte konnten nicht geladen werden."
+        : "Could not load loyalty points.",
+  };
+  const first = await fetchPage(1);
+  if (!first.ok) return first;
+  const parsed = schema.safeParse(first.data);
+  if (!parsed.success) return invalid;
+  const transactions = [...parsed.data.transactions];
+  for (let page = 2; page <= (parsed.data.meta?.total_pages ?? 1); page++) {
+    const result = await fetchPage(page);
+    if (!result.ok) return result;
+    const next = schema.safeParse(result.data);
+    if (!next.success) return invalid;
+    transactions.push(...next.data.transactions);
+  }
+  return {
+    ok: true as const,
+    data: { balance: parsed.data.balance, transactions },
+  };
+}
+
+export async function membershipProfile(lang: Locale) {
+  const result = await invoke(lang, "GET memberships");
+  if (!result.ok) return result;
+  const overview = z
+    .object({
+      membership: z.record(z.string(), z.unknown()).nullish(),
+      plans: z.array(z.record(z.string(), z.unknown())).optional(),
+    })
+    .safeParse(result.data);
+  if (!overview.success)
+    return {
+      ok: false as const,
+      code: 503,
+      error:
+        lang === "de"
+          ? "Mitgliedschaft konnte nicht geladen werden."
+          : "Could not load membership.",
+    };
+  if (!overview.data.membership) return result;
+  const wallet = await walletVouchers(lang);
+  return {
+    ok: true as const,
+    data: {
+      ...overview.data,
+      membership_credit_details_unavailable: !wallet.ok,
+      membership_credits: wallet.ok
+        ? wallet.data.vouchers.filter((v) => v.kind === "membership_credit")
+        : [],
+    },
+  };
 }

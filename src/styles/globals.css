@@ -219,6 +219,18 @@
 html[data-theme="dark"] .theme-toggle svg:first-child {
   display: none;
 }
+.admin-nav-icon {
+  color: #8a5a08;
+}
+.admin-nav-icon:hover {
+  color: #5c3a00;
+}
+html[data-theme="dark"] .admin-nav-icon {
+  color: #efc977;
+}
+html[data-theme="dark"] .admin-nav-icon:hover {
+  color: #ffe5ae;
+}
 html[data-theme="dark"] .theme-toggle svg:last-child {
   display: block;
 }

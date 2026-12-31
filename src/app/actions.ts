@@ -48,7 +48,7 @@ export async function signIn(
       redirect(`${base}/membership?plan=${plan}#plan-${plan}`);
     redirect(base + "/membership#plans");
   }
-  if (tab === "vouchers" || tab === "loyalty")
+  if (tab === "vouchers" || tab === "loyalty" || tab === "notifications")
     redirect(base + "/account?tab=" + tab + "#profile-panel");
   redirect(base + "/account");
 }

@@ -8,20 +8,62 @@ import {
   Sun,
   UserRound,
   ShoppingBag,
+  Bell,
+  ShieldCheck,
   Search,
   Menu,
   X,
 } from "lucide-react";
 import { copy, type Locale } from "@/i18n/locale";
 import { words } from "@/utils/store";
+import { invoke } from "@/app/commerce";
+import { inboxChanged, openInbox } from "@/utils/inbox-events";
+import { record } from "./forms";
 
-export function Header({ lang }: { lang: Locale }) {
+export function Header({
+  lang,
+  signedIn,
+  isAdmin,
+}: {
+  lang: Locale;
+  signedIn: boolean;
+  isAdmin: boolean;
+}) {
   const path = usePathname(),
     t = copy[lang],
     w = words[lang],
     base = "/" + lang;
   const [panel, set] = useState(""),
     other = lang === "en" ? "de" : "en";
+  const [badge, setBadge] = useState(0);
+  useEffect(() => {
+    if (!signedIn) return;
+    let active = true;
+    let request = 0;
+    async function refresh() {
+      if (document.visibilityState === "hidden") return;
+      const current = ++request;
+      const result = await invoke(lang, "GET notifications/unread").catch(
+        () => null,
+      );
+      if (active && current === request && result?.ok) {
+        const count = Number(record(result.data).badge ?? 0);
+        setBadge(Number.isFinite(count) ? Math.max(0, count) : 0);
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 20_000);
+    window.addEventListener(inboxChanged, refresh);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener(inboxChanged, refresh);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [lang, signedIn, path]);
   useEffect(() => {
     try {
       document.documentElement.dataset.theme =
@@ -39,7 +81,7 @@ export function Header({ lang }: { lang: Locale }) {
   ];
   return (
     <header
-      className="relative z-30 flex h-20 items-center justify-between gap-2 px-[5vw] text-sm font-semibold lg:h-24"
+      className="relative z-30 flex h-20 items-center justify-between gap-2 px-3 sm:px-[5vw] text-sm font-semibold lg:h-24"
       onKeyDown={(e) => {
         if (e.key === "Escape") set("");
       }}
@@ -53,7 +95,7 @@ export function Header({ lang }: { lang: Locale }) {
       <button
         aria-label={w.menu}
         aria-expanded={panel === "mobile"}
-        className="lg:hidden"
+        className="xl:hidden"
         onClick={() => toggle("mobile")}
       >
         {panel === "mobile" ? <X /> : <Menu />}
@@ -65,11 +107,11 @@ export function Header({ lang }: { lang: Locale }) {
           alt="Ayubo Organics"
           width={110}
           height={62}
-          className="w-20 lg:w-28"
+          className="w-16 sm:w-20 lg:w-28"
           priority
         />
       </Link>
-      <nav className="hidden items-center gap-4 whitespace-nowrap lg:flex xl:gap-8">
+      <nav className="hidden items-center gap-4 whitespace-nowrap xl:flex 2xl:gap-8">
         {links.map(([route, label]) => (
           <Link
             key={route}
@@ -81,7 +123,7 @@ export function Header({ lang }: { lang: Locale }) {
           </Link>
         ))}
       </nav>
-      <div className="flex items-center gap-2 sm:gap-3 xl:gap-5">
+      <div className="flex items-center gap-1.5 sm:gap-3 xl:gap-4">
         <button
           aria-label={t.switch}
           lang={other}
@@ -118,12 +160,59 @@ export function Header({ lang }: { lang: Locale }) {
           <Moon size={18} />
           <Sun size={18} />
         </button>
+        <Link
+          aria-label={
+            (lang === "de" ? "Benachrichtigungen" : "Notifications") +
+            (signedIn && badge > 0
+              ? `, ${badge} ${lang === "de" ? "neu" : "new"}`
+              : "")
+          }
+          href={base + "/account?tab=notifications#profile-panel"}
+          className="relative inline-flex shrink-0 items-center justify-center"
+          onClick={(event) => {
+            if (
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.shiftKey &&
+              !event.altKey &&
+              path === base + "/account" &&
+              document.getElementById("profile-panel")
+            ) {
+              event.preventDefault();
+              window.dispatchEvent(new Event(openInbox));
+              document
+                .getElementById("profile-panel")
+                ?.scrollIntoView({ block: "start" });
+            }
+          }}
+        >
+          <Bell size={20} aria-hidden />
+          {signedIn && badge > 0 && (
+            <span
+              aria-hidden
+              className="absolute -right-2 -top-2 grid min-w-4 place-items-center rounded-full bg-red-700 px-1 text-[10px] leading-4 font-bold text-white ring-2 ring-cream"
+            >
+              {badge > 99 ? "99+" : badge}
+            </span>
+          )}
+        </Link>
         <Link aria-label={t.account} href={base + "/account"}>
           <UserRound size={20} />
         </Link>
         <Link aria-label={w.cart} href={base + "/cart"}>
           <ShoppingBag size={21} />
         </Link>
+        {isAdmin && (
+          <Link
+            aria-label={t.admin}
+            title={t.admin}
+            href={base + "/admin"}
+            className="admin-nav-icon ml-1 inline-flex shrink-0 items-center justify-center border-l border-primary/30 pl-3 transition-colors sm:ml-2 sm:pl-4"
+            aria-current={path.startsWith(base + "/admin") ? "page" : undefined}
+          >
+            <ShieldCheck size={21} aria-hidden />
+          </Link>
+        )}
       </div>
       {panel && (
         <div className="absolute inset-x-0 top-full max-h-[75vh] overflow-auto bg-cream px-[6vw] pt-4 pb-8 shadow-xl">
