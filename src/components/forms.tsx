@@ -54,6 +54,8 @@ export function Command({
   done,
   refresh = false,
   confirm = false,
+  destructive = false,
+  buttonClassName,
 }: {
   lang: Locale;
   operation: string;
@@ -64,6 +66,8 @@ export function Command({
   done?: (r: Row) => void;
   refresh?: boolean;
   confirm?: boolean;
+  destructive?: boolean;
+  buttonClassName?: string;
 }) {
   const [message, set] = useState(""),
     [busy, start] = useTransition(),
@@ -124,7 +128,13 @@ export function Command({
       }}
     >
       {children}
-      <Button className="w-fit" disabled={busy}>
+      <Button
+        className={
+          buttonClassName ??
+          (destructive ? "w-fit bg-red-800 hover:bg-red-900" : "w-fit")
+        }
+        disabled={busy}
+      >
         {busy ? "…" : label}
       </Button>
       {message && (
