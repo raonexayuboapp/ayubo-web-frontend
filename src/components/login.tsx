@@ -6,6 +6,7 @@ import { signIn } from "@/app/actions";
 import { copy, type Locale } from "@/i18n/locale";
 import { credentials, type Credentials } from "@/services/credentials";
 import Link from "next/link";
+import { ArrowRight, LoaderCircle } from "lucide-react";
 import { PasswordField } from "./password-field";
 import { Button } from "./ui/button";
 
@@ -40,22 +41,28 @@ export function Login({
         },
         () => setError(t.invalid),
       )}
-      className="grid gap-5"
+      className="grid gap-5 [&_label]:text-sm [&_label]:font-semibold [&_input]:text-base [&_input]:font-normal [&_input]:border-primary/30"
     >
       <label>
         {t.email}
         <input
           {...register("email")}
           type="email"
+          placeholder={lang === "de" ? "name@beispiel.de" : "name@example.com"}
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
           required
         />
       </label>
-      <PasswordField lang={lang} {...register("password")} current />
+      <PasswordField
+        lang={lang}
+        {...register("password")}
+        current
+        placeholder="••••••••"
+      />
       <Link
-        className="justify-self-end text-sm"
+        className="-mt-2 justify-self-end text-sm font-semibold text-primary hover:underline"
         href={"/" + lang + "/register?step=forgot"}
       >
         {lang === "de" ? "Passwort vergessen?" : "Forgot password?"}
@@ -65,13 +72,22 @@ export function Login({
           {error}
         </p>
       )}
-      <Button disabled={isSubmitting}>{isSubmitting ? "…" : t.login}</Button>
-      <Link
-        className="text-center text-sm"
-        href={"/" + lang + "/register?step=verify"}
+      <Button
+        disabled={isSubmitting}
+        aria-busy={isSubmitting}
+        className="min-h-13 text-base"
       >
-        {lang === "de" ? "E-Mail bestätigen" : "Verify email"}
-      </Link>
+        {t.login}
+        {isSubmitting ? (
+          <LoaderCircle
+            aria-hidden
+            size={18}
+            className="motion-safe:animate-spin"
+          />
+        ) : (
+          <ArrowRight aria-hidden size={18} />
+        )}
+      </Button>
     </form>
   );
 }

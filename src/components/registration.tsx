@@ -2,10 +2,11 @@
 import { useMobileApi } from "@/providers/api-profile";
 import Link from "next/link";
 import { useState, useEffect, useRef } from "react";
-import { Store, UserRound, CheckCircle2, Mail } from "lucide-react";
+import { Store, UserRound, ArrowRight } from "lucide-react";
 import { copy, type Locale } from "@/i18n/locale";
 import { invoke } from "@/app/commerce";
 import { PasswordField } from "./password-field";
+import { AuthPanel } from "./auth-panel";
 import { Button } from "./ui/button";
 
 const operations = {
@@ -122,7 +123,7 @@ export function Registration({
           : {
               ...data,
               email: address,
-              ...(register ? { preferred_language: lang } : {}),
+              ...(register ? { birthday: data.birthday || null } : {}),
             },
       );
       if (!result.ok) {
@@ -188,18 +189,25 @@ export function Registration({
     }
   }
   return (
-    <section
-      className={
-        "panel border border-primary/10 shadow-sm " +
-        (register ? "max-w-2xl" : "max-w-lg")
+    <AuthPanel
+      lang={lang}
+      wide={register}
+      title={title}
+      heading={heading}
+      subtitle={
+        register
+          ? l(
+              "Step 1 of 2 · We’ll email you a code to verify your address.",
+              "Schritt 1 von 2 · Wir senden dir einen Code per E-Mail.",
+            )
+          : step === "verify"
+            ? l(
+                "Step 2 of 2 · Enter your code to finish registration.",
+                "Schritt 2 von 2 · Gib deinen Code ein, um die Registrierung abzuschließen.",
+              )
+            : undefined
       }
     >
-      <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-widest text-primary">
-        {step === "done" ? <CheckCircle2 /> : <Mail size={18} />} Ayubo Organics
-      </div>
-      <h1 ref={heading} tabIndex={-1}>
-        {title}
-      </h1>
       {step === "forgot" && (
         <p>
           {l(
@@ -224,7 +232,10 @@ export function Registration({
             void submit(e.currentTarget, false);
           }}
         >
-          <fieldset disabled={busy} className="grid min-w-0 gap-5">
+          <fieldset
+            disabled={busy}
+            className="grid min-w-0 gap-4 text-sm [&_label]:font-semibold [&_input]:text-base [&_input]:font-normal [&_input]:border-primary/30 sm:grid-cols-2 [&>fieldset]:col-span-full [&>p]:col-span-full [&>button]:col-span-full"
+          >
             {register && (
               <>
                 <fieldset>
@@ -236,32 +247,32 @@ export function Registration({
                       const Icon = b ? Store : UserRound;
                       return mobile && b ? (
                         <a
-                          className="min-w-0 rounded-2xl border border-primary/20 p-4 [overflow-wrap:anywhere]"
+                          className="min-w-0 grid grid-cols-[auto_1fr_auto] items-center gap-x-2 rounded-xl border border-primary/20 p-3 [overflow-wrap:anywhere]"
                           key="business"
                           href={"/" + lang + "/trade"}
                         >
-                          <Store size={22} />
-                          <strong className="mt-3 block">B2B</strong>
-                          {l("Enquire", "Anfragen")} →
+                          <Store size={19} className="row-span-2" />
+                          <strong className="block">B2B</strong>
+                          <span className="col-start-2">
+                            {l("Enquire", "Anfragen")} →
+                          </span>
                         </a>
                       ) : (
                         <label
                           key={String(b)}
-                          className="cursor-pointer rounded-2xl border border-primary/20 p-4 has-checked:border-primary has-checked:bg-primary/10 has-focus-visible:ring-2"
+                          className="cursor-pointer grid grid-cols-[auto_1fr_auto] items-center gap-x-2 rounded-xl border border-primary/20 p-3 has-checked:border-primary has-checked:bg-primary/10 has-focus-visible:ring-2"
                         >
                           <input
-                            className="float-right m-0 size-4 accent-primary"
+                            className="col-start-3 row-span-2 row-start-1 m-0 size-4 accent-primary"
                             type="radio"
                             name="account_type"
                             value={b ? "b2b" : "b2c"}
                             checked={business === b}
                             onChange={() => choose(b)}
                           />
-                          <Icon size={22} />
-                          <strong className="mt-3 block">
-                            {b ? "B2B" : "B2C"}
-                          </strong>
-                          <span className="text-sm">
+                          <Icon size={19} className="row-span-2" />
+                          <strong className="block">{b ? "B2B" : "B2C"}</strong>
+                          <span className="col-start-2 font-normal text-forest/75">
                             {b
                               ? l("Wholesale", "Großhandel")
                               : l("Personal", "Privat")}
@@ -279,7 +290,7 @@ export function Registration({
                         "Nach Freigabe findest du Nettopreise und Mindestmengen im Großhandel.",
                       )}
                     </p>
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="col-span-full grid gap-4 sm:grid-cols-2">
                       <label>
                         {l("Company name", "Firma")}
                         <input
@@ -296,7 +307,7 @@ export function Registration({
                     </div>
                   </>
                 )}
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="col-span-full grid gap-4 sm:grid-cols-2">
                   <label>
                     {l("First name", "Vorname")}
                     <input
@@ -328,7 +339,7 @@ export function Registration({
                 </label>
               </>
             )}
-            <label>
+            <label className={register ? "" : "col-span-full"}>
               {t.email}
               <input
                 name="email"
@@ -338,13 +349,39 @@ export function Registration({
                 maxLength={254}
                 spellCheck={false}
                 autoCapitalize="none"
+                readOnly={step === "verify" && initial === "register"}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
             </label>
-            {code && (
+            {register && (
               <>
                 <label>
+                  {l("Preferred language", "Bevorzugte Sprache")}
+                  <select
+                    name="preferred_language"
+                    defaultValue={lang}
+                    required
+                    className="mt-2 block h-[50px] w-full rounded-xl border border-primary/30 bg-white px-3 text-base font-normal"
+                  >
+                    <option value="en">{l("English", "Englisch")}</option>
+                    <option value="de">{l("German", "Deutsch")}</option>
+                  </select>
+                </label>
+                <label>
+                  {l("Birthday (optional)", "Geburtstag (optional)")}
+                  <input
+                    type="date"
+                    name="birthday"
+                    autoComplete="bday"
+                    max={new Date().toISOString().slice(0, 10)}
+                  />
+                </label>
+              </>
+            )}
+            {code && (
+              <>
+                <label className="col-span-full">
                   {l("Six-digit code", "Sechsstelliger Code")}
                   <input
                     className="text-center text-xl tracking-[.3em]"
@@ -378,8 +415,10 @@ export function Registration({
             {signup && (
               <>
                 <PasswordField lang={lang} name="password" />
-                <p className="-mt-3 text-sm text-primary">{policy}</p>
                 <PasswordField lang={lang} name="password_confirmation" />
+                <p className="-mt-1 text-xs leading-relaxed text-forest/75">
+                  {policy}
+                </p>
               </>
             )}
             {error && (
@@ -390,23 +429,20 @@ export function Registration({
                 {error}
               </p>
             )}
-            <Button disabled={busy}>
+            <Button disabled={busy} className="min-h-13 text-base">
               {busy
                 ? l("Please wait…", "Bitte warten…")
                 : step === "forgot"
                   ? l("Send reset code", "Code anfordern")
                   : title}
+              {!busy && <ArrowRight size={18} aria-hidden />}
             </Button>
           </fieldset>
         </form>
       )}
-      <div className="flex flex-wrap justify-between gap-4 border-t border-primary/15 pt-5 text-sm">
-        <Link href={"/" + lang + "/account"}>← {t.login}</Link>
-        {register && (
-          <Link href={"/" + lang + "/register?step=verify"}>
-            {l("I have a verification code", "Ich habe einen Bestätigungscode")}
-          </Link>
-        )}
+      <div className="flex flex-wrap justify-center gap-2 border-t border-primary/15 pt-5 text-sm">
+        {register && l("Already have an account?", "Du hast schon ein Konto?")}
+        <Link href={"/" + lang + "/account"}>{t.login}</Link>
         {step === "forgot" && (
           <button
             onClick={() => {
@@ -418,6 +454,6 @@ export function Registration({
           </button>
         )}
       </div>
-    </section>
+    </AuthPanel>
   );
 }
