@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { sessionCookie, viewer } from "@/services/api";
 import { mobileApi } from "@/services/hosted";
 import { ApiProfile } from "@/providers/api-profile";
 import "@/styles/globals.css";
@@ -21,6 +23,8 @@ export default async function Layout({
     t = copy[lang],
     w = words[lang],
     email = process.env.AYUBO_CONTACT_EMAIL?.trim();
+  const signedIn = Boolean((await cookies()).get(sessionCookie)?.value);
+  const user = signedIn ? await viewer().catch(() => null) : null;
   const menus = [
     {
       title: de ? "Entdecken" : "Explore",
@@ -50,7 +54,11 @@ export default async function Layout({
   return (
     <html lang={lang}>
       <body id="top" className="flex min-h-screen flex-col">
-        <Header lang={lang} />
+        <Header
+          lang={lang}
+          signedIn={signedIn}
+          isAdmin={user?.role === "admin"}
+        />
         <main className="grow">
           <ApiProfile value={mobileApi}>{children}</ApiProfile>
         </main>

@@ -1,4 +1,5 @@
-import { invoke } from "@/app/commerce";
+import { AuthPanel } from "@/components/auth-panel";
+import { invoke, walletVouchers, loyaltyHistory } from "@/app/commerce";
 import { Customer } from "@/components/customer";
 import Link from "next/link";
 import { viewer } from "@/services/api";
@@ -17,10 +18,19 @@ export default async function Account({
     t = copy[lang];
   const user = await viewer().catch(() => undefined);
   const { local, tab, plan } = await searchParams;
-  const activity = tab === "vouchers" || tab === "loyalty" ? tab : undefined;
+  const activity =
+    tab === "vouchers" || tab === "loyalty" || tab === "notifications"
+      ? tab
+      : undefined;
   const [profile, initialActivity] = await Promise.all([
     user ? invoke(lang, "GET profile") : null,
-    user && activity ? invoke(lang, "GET " + activity) : null,
+    user && activity
+      ? activity === "vouchers"
+        ? walletVouchers(lang)
+        : activity === "loyalty"
+          ? loyaltyHistory(lang)
+          : invoke(lang, "GET " + activity)
+      : null,
   ]);
   const destination =
     tab === "vouchers"
@@ -36,54 +46,55 @@ export default async function Account({
             ? "Melde dich an, um der Ayubo Family beizutreten."
             : "Sign in to join Ayubo Family."
           : null;
+
+  const notice = local === "1" && <p role="alert">{t.revoked}</p>;
+  if (user === null) {
+    const de = lang === "de";
+    return (
+      <AuthPanel
+        lang={lang}
+        title={de ? "Willkommen zurück" : "Welcome back"}
+        subtitle={
+          destination ??
+          (de
+            ? "Melde dich bei deinem Ayubo-Konto an."
+            : "Sign in to your Ayubo account.")
+        }
+      >
+        {notice}
+        <Login
+          lang={lang}
+          tab={activity ?? (tab === "membership" ? tab : undefined)}
+          plan={tab === "membership" ? plan : undefined}
+        />
+        <div className="border-t border-primary/15 pt-5 text-center text-sm">
+          {lang === "de" ? "Neu bei Ayubo?" : "New to Ayubo?"}{" "}
+          <Link href={"/" + lang + "/register"}>
+            {lang === "de" ? "Konto erstellen" : "Create account"}
+          </Link>
+        </div>
+      </AuthPanel>
+    );
+  }
   return (
     <section className={user ? "wrap space-y-6" : "panel"}>
-      <h1>
-        {user === null
-          ? lang === "de"
-            ? "Willkommen zurück"
-            : "Welcome back"
-          : lang === "de"
-            ? "Mein Profil"
-            : "My profile"}
-      </h1>
-      {local === "1" && <p role="alert">{t.revoked}</p>}
-      {user === null ? (
-        <>
-          {destination && <p>{destination}</p>}
-          <Login
-            lang={lang}
-            tab={activity ?? (tab === "membership" ? tab : undefined)}
-            plan={tab === "membership" ? plan : undefined}
-          />
-          <div className="border-t border-primary/15 pt-5 text-center text-sm">
-            {lang === "de" ? "Neu bei Ayubo?" : "New to Ayubo?"}{" "}
-            <Link href={"/" + lang + "/register"}>
-              {lang === "de" ? "Konto erstellen" : "Create account"} →
-            </Link>
-          </div>
-        </>
+      {!user && <h1>{lang === "de" ? "Mein Profil" : "My profile"}</h1>}
+      {notice}
+      {user ? (
+        <Customer
+          key={activity ?? "profile"}
+          initialTab={activity}
+          activity={initialActivity}
+          lang={lang}
+          viewer={user}
+          initial={profile?.ok ? profile.data : null}
+        />
       ) : (
         <>
-          {user ? (
-            <>
-              <Customer
-                key={activity ?? "profile"}
-                initialTab={activity}
-                activity={initialActivity}
-                lang={lang}
-                viewer={user}
-                initial={profile?.ok ? profile.data : null}
-              />{" "}
-            </>
-          ) : (
-            <p role="alert">{t.offline}</p>
-          )}
-          {!user && (
-            <form action={signOut.bind(null, lang)}>
-              <Button>{t.logout}</Button>
-            </form>
-          )}
+          <p role="alert">{t.offline}</p>
+          <form action={signOut.bind(null, lang)}>
+            <Button>{t.logout}</Button>
+          </form>
         </>
       )}
     </section>
