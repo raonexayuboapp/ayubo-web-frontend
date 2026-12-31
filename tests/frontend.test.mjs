@@ -9,10 +9,23 @@ import { chromium } from "playwright-core";
 test("production frontend with isolated PHP contract responses", async (t) => {
   const mobile = process.env.AYUBO_API_PROFILE === "mobile";
   const seen = [];
-  let productQuery, profilePatch;
+  let productQuery, profilePatch, registration;
   const queries = [],
     writes = [];
-  let added = null;
+  let added = null,
+    shippingAddress = null;
+  const initialMessages = () => [
+    { id: 2, title: "New delivery", message: "On the way", read_at: null },
+    {
+      id: 1,
+      title: "Welcome",
+      message: "Welcome to Ayubo",
+      read_at: "2026-12-20 10:00:00",
+    },
+  ];
+  let walletMode = false;
+  let messages = initialMessages(),
+    acknowledged = 0;
   const api = createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json");
     const url = new URL(req.url, "http://localhost");
@@ -58,18 +71,107 @@ test("production frontend with isolated PHP contract responses", async (t) => {
         currency: "EUR",
         suffix: "5678",
       };
+      if (walletMode && url.pathname === "/api/vouchers") {
+        const page = Number(url.searchParams.get("page") ?? 1);
+        return send({
+          vouchers:
+            page === 1
+              ? [
+                  {
+                    ...voucher,
+                    expires_at: "2028-06-15 23:59:59",
+                    original_cents: 2000,
+                    kind: "gift_voucher",
+                  },
+                  {
+                    id: 9,
+                    kind: "gift_voucher",
+                    state: "used",
+                    currency: "EUR",
+                    balance_cents: 0,
+                    original_cents: 3000,
+                    suffix: "USED",
+                    expires_at: "2028-10-01 23:59:59",
+                  },
+                ]
+              : [
+                  {
+                    id: 10,
+                    kind: "gift_voucher",
+                    state: "active",
+                    currency: "EUR",
+                    balance_cents: 500,
+                    original_cents: 500,
+                    suffix: "MORE",
+                  },
+                  {
+                    id: 11,
+                    kind: "gift_voucher",
+                    state: "expired",
+                    currency: "EUR",
+                    balance_cents: 1200,
+                    original_cents: 1200,
+                    suffix: "OLD",
+                    expires_at: "2025-10-01 23:59:59",
+                  },
+                  {
+                    id: 12,
+                    kind: "membership_credit",
+                    state: "active",
+                    currency: "EUR",
+                    balance_cents: 700,
+                    original_cents: 1000,
+                    suffix: "CRED",
+                  },
+                ],
+          meta: { total_pages: 2, total: 5, page },
+        });
+      }
       if (["/api/vouchers", "/api/checkout/vouchers"].includes(url.pathname))
         return send({ vouchers: [voucher] });
       if (url.pathname === "/api/vouchers/8")
         return send({
           voucher: { ...voucher, qr_payload: "AYV:TEST5678", code: "TEST5678" },
         });
+      const unreadCount = () => messages.filter((m) => !m.read_at).length;
+      const badgeCount = () =>
+        messages.filter((m) => !m.read_at && m.id > acknowledged).length;
+      if (url.pathname === "/api/notifications/unread")
+        return send({ unread: unreadCount(), badge: badgeCount() });
+      if (url.pathname === "/api/notifications/acknowledge") {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        acknowledged = Math.max(acknowledged, JSON.parse(body).through_id);
+        return send({ badge: badgeCount() });
+      }
       if (url.pathname === "/api/notifications")
         return send({
-          items: [{ id: 2, title: "New delivery", message: "On the way" }],
+          items:
+            url.searchParams.get("unread") === "1"
+              ? messages.filter((m) => !m.read_at)
+              : messages,
+          unread: unreadCount(),
         });
-      if (url.pathname === "/api/notifications/2")
-        return send({ detail: { message: "Your parcel has shipped" } });
+      if (
+        url.pathname === "/api/notifications/read-all" ||
+        /^\/api\/notifications\/\d+\/read$/.test(url.pathname)
+      ) {
+        const id = Number(url.pathname.split("/")[3]);
+        messages = messages.map((m) =>
+          !id || m.id === id ? { ...m, read_at: "2026-12-31 10:00:00" } : m,
+        );
+        return send({ unread: unreadCount() });
+      }
+      if (/^\/api\/notifications\/\d+$/.test(url.pathname)) {
+        const message = messages.find(
+          (m) => m.id === Number(url.pathname.split("/")[3]),
+        );
+        return send({
+          ...message,
+          message:
+            message?.id === 2 ? "Your parcel has shipped" : message?.message,
+        });
+      }
       if (url.pathname === "/api/loyalty")
         return send({ balance: 135, transactions: [] });
       if (url.pathname === "/api/favourites")
@@ -90,7 +192,21 @@ test("production frontend with isolated PHP contract responses", async (t) => {
             },
           },
         });
-      if (url.pathname === "/api/addresses") return send({ addresses: [] });
+      if (
+        url.pathname === "/api/addresses" ||
+        url.pathname === "/api/addresses/1"
+      ) {
+        if (req.method === "GET")
+          return send({ addresses: shippingAddress ? [shippingAddress] : [] });
+        if (req.method === "DELETE") {
+          shippingAddress = null;
+          return send({});
+        }
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        shippingAddress = { ...JSON.parse(body), id: 1, is_default: true };
+        return send({ address: shippingAddress });
+      }
       if (url.pathname === "/api/shipping/quote")
         return send({
           quote: { currency: "EUR", requires_shipping: false, options: [] },
@@ -113,8 +229,7 @@ test("production frontend with isolated PHP contract responses", async (t) => {
       const input = JSON.parse(raw);
       if (input.email !== "test@example.test")
         return res.writeHead(422).end("{}");
-      if (url.pathname.endsWith("/register") && input.account_type !== "b2b")
-        return res.writeHead(422).end("{}");
+      if (url.pathname.endsWith("/register")) registration = input;
       if (input.code && input.code !== "012345")
         return res.writeHead(400).end("{}");
       if (url.pathname.endsWith("/login")) return res.writeHead(401).end("{}");
@@ -445,6 +560,217 @@ test("production frontend with isolated PHP contract responses", async (t) => {
   }
   if (mobile) {
     await t.test(
+      "inbox badge and individual read status in Chrome",
+      async () => {
+        const browser = await chromium.launch({
+          channel: "chrome",
+          headless: true,
+        });
+        try {
+          const base = "http://127.0.0.1:" + port,
+            page = await browser.newPage({
+              viewport: { width: 375, height: 812 },
+            });
+          page.setDefaultTimeout(8000);
+          await page
+            .context()
+            .addCookies([
+              { name: "ayubo_session", value: "customer", url: base },
+            ]);
+          await page.goto(base + "/en/account", { waitUntil: "networkidle" });
+          const bell = page.locator('header a[href*="tab=notifications"]'),
+            panel = page.locator("#profile-panel");
+          await bell.getByText("1", { exact: true }).waitFor();
+          await bell.click();
+          await panel.getByText("New delivery", { exact: true }).waitFor();
+          await bell
+            .getByText("1", { exact: true })
+            .waitFor({ state: "hidden" });
+          assert.equal(acknowledged, 2);
+          assert.equal(messages[0].read_at, null);
+          await panel.getByText("Unread", { exact: true }).waitFor();
+          await panel.getByText("Read", { exact: true }).waitFor();
+          await page
+            .locator("aside")
+            .getByRole("button", { name: "Personal details", exact: true })
+            .click();
+          await page.reload({ waitUntil: "networkidle" });
+          assert.equal(await bell.locator("span").count(), 0);
+          messages.unshift({
+            id: 3,
+            title: { en: "New offer", de: "Neues Angebot" },
+            message: { en: "A new message", de: "Eine neue Nachricht" },
+            details: {
+              status: { en: "Shipped", de: "Versandt" },
+              items: [
+                {
+                  name: "Historical name",
+                  names: {
+                    en: "Ceylon cinnamon",
+                    de: "Ceylon-Zimt",
+                    fallback: "Historical name",
+                  },
+                  quantity: 2,
+                },
+              ],
+              offer: { en: "Ten percent off", de: "Zehn Prozent Rabatt" },
+            },
+            read_at: null,
+          });
+          await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+          await bell.getByText("1", { exact: true }).waitFor();
+          await bell.click();
+          await panel.getByText("New offer", { exact: true }).waitFor();
+          await bell
+            .getByText("1", { exact: true })
+            .waitFor({ state: "hidden" });
+          await panel
+            .getByRole("button", { name: "Open message", exact: true })
+            .first()
+            .click();
+          await panel.getByRole("button", { name: "Back to inbox" }).waitFor();
+          await panel.getByText("A new message", { exact: true }).waitFor();
+          await panel.getByText("Ceylon cinnamon", { exact: true }).waitFor();
+          await panel.getByText("Shipped", { exact: true }).waitFor();
+          assert.equal(
+            await panel.getByText("Ceylon-Zimt", { exact: true }).count(),
+            0,
+          );
+          assert.equal(
+            await panel.getByText("Historical name", { exact: true }).count(),
+            0,
+          );
+          assert.equal(
+            await panel.getByText("Neues Angebot", { exact: true }).count(),
+            0,
+          );
+          assert.ok(messages.find((m) => m.id === 3).read_at);
+          assert.equal(messages.find((m) => m.id === 2).read_at, null);
+          await panel.getByRole("button", { name: "Back to inbox" }).click();
+          await panel.getByRole("button", { name: /Unread · 1/ }).click();
+          await panel
+            .getByText("New offer", { exact: true })
+            .waitFor({ state: "hidden" });
+          await panel.getByText("New delivery", { exact: true }).waitFor();
+          await panel.getByRole("button", { name: "Mark all read" }).click();
+          await panel
+            .getByText("No unread messages", { exact: true })
+            .waitFor();
+          assert.equal(messages.filter((m) => !m.read_at).length, 0);
+          await page.goto(base + "/de/account?tab=notifications", {
+            waitUntil: "networkidle",
+          });
+          await panel.getByText("Neues Angebot", { exact: true }).waitFor();
+          assert.equal(
+            await panel.getByText("New offer", { exact: true }).count(),
+            0,
+          );
+          await panel
+            .getByRole("button", { name: "Nachricht öffnen", exact: true })
+            .first()
+            .click();
+          await panel
+            .getByText("Eine neue Nachricht", { exact: true })
+            .waitFor();
+          await panel.getByText("Ceylon-Zimt", { exact: true }).waitFor();
+          await panel.getByText("Versandt", { exact: true }).waitFor();
+          assert.equal(
+            await panel.getByText("Ceylon cinnamon", { exact: true }).count(),
+            0,
+          );
+          assert.equal(
+            await panel.getByText("Ten percent off", { exact: true }).count(),
+            0,
+          );
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
+        } finally {
+          await browser.close();
+          messages = initialMessages();
+          acknowledged = 0;
+        }
+      },
+    );
+    await t.test(
+      "voucher wallet balances, expiry and fully used vouchers in Chrome",
+      async () => {
+        walletMode = true;
+        const browser = await chromium.launch({
+          channel: "chrome",
+          headless: true,
+        });
+        try {
+          const base = "http://127.0.0.1:" + port,
+            page = await browser.newPage({
+              viewport: { width: 375, height: 812 },
+            });
+          page.setDefaultTimeout(8000);
+          await page
+            .context()
+            .addCookies([
+              { name: "ayubo_session", value: "customer", url: base },
+            ]);
+          await page.goto(base + "/en/account?tab=vouchers", {
+            waitUntil: "networkidle",
+          });
+          const panel = page.locator("#profile-panel");
+          await panel.getByText("€20.00", { exact: true }).first().waitFor();
+          assert.equal(
+            await panel.getByText("€7.00", { exact: true }).count(),
+            0,
+          );
+          assert.equal(
+            await panel.getByText("Membership credit", { exact: true }).count(),
+            0,
+          );
+          await panel
+            .getByText("Expires 15 Jun 2028", { exact: true })
+            .waitFor();
+          const active = panel.getByRole("heading", {
+              name: /Available vouchers/,
+            }),
+            used = panel.getByRole("heading", { name: /Fully used vouchers/ });
+          await used.waitFor();
+          assert.ok(
+            (await active.boundingBox()).y < (await used.boundingBox()).y,
+          );
+          const exhausted = panel
+            .locator(".grayscale")
+            .filter({ hasText: "USED" });
+          assert.equal(await exhausted.count(), 1);
+          await exhausted.getByText("Fully used", { exact: true }).waitFor();
+          await panel.getByText("Expired", { exact: true }).waitFor();
+          await panel
+            .getByRole("button", { name: "View voucher", exact: true })
+            .first()
+            .click();
+          await panel.getByText("TEST5678", { exact: true }).waitFor();
+          await panel.getByRole("button", { name: "Back to vouchers" }).click();
+          await used.waitFor();
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
+          await page.goto(base + "/de/account?tab=vouchers", {
+            waitUntil: "networkidle",
+          });
+          await panel
+            .getByRole("heading", { name: /Vollständig eingelöste Gutscheine/ })
+            .waitFor();
+          await panel
+            .getByText("Vollständig eingelöst", { exact: true })
+            .waitFor();
+        } finally {
+          await browser.close();
+          walletMode = false;
+        }
+      },
+    );
+    await t.test(
       "mobile API dashboard, access checks and GET checkout preview",
       async () => {
         assert.equal(
@@ -617,7 +943,7 @@ test("production frontend with isolated PHP contract responses", async (t) => {
           await page.getByText("135", { exact: true }).waitFor();
           await visit("Favourites");
           await page.getByText("Ceylon tea", { exact: true }).waitFor();
-          await visit("Addresses");
+          await visit("Shipping addresses");
           for (const field of [
             "company",
             "region",
@@ -627,20 +953,57 @@ test("production frontend with isolated PHP contract responses", async (t) => {
           ])
             await page.locator("main [name=" + field + "]").waitFor();
 
+          const panel = page.locator("#profile-panel");
+          const addressAction = (name) =>
+            panel.getByRole("button", { name, exact: true }).click();
+          for (const [name, value] of Object.entries({
+            recipient: "Anna Meyer",
+            street: "Testweg 1",
+            city: "Berlin",
+            postal_code: "10115",
+          }))
+            await panel.locator('[name="' + name + '"]').fill(value);
+          await addressAction("Save address");
+          await panel.getByText("Default", { exact: true }).waitFor();
+          await panel.getByText(/Testweg 1/).waitFor();
+          await addressAction("Add address");
+          await addressAction("Cancel");
+          await page.setViewportSize({ width: 375, height: 812 });
+          await addressAction("Edit address");
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
+          await panel.locator("[name=street]").fill("Testweg 2");
+          await addressAction("Save address");
+          await panel.getByText(/Testweg 2/).waitFor();
+          assert.ok(seen.includes("PATCH /api/addresses/1"));
+          await addressAction("Edit address");
+          page.once("dialog", (d) => d.accept());
+          await addressAction("Delete address");
+          await panel.getByText("Shipping address deleted.").waitFor();
+          assert.equal(shippingAddress, null);
+          await page.setViewportSize({ width: 1280, height: 720 });
           await page.locator("aside").getByText("Delete account").click();
           await page
             .locator("input[name=current_password]")
             .fill("test-password");
           page.once("dialog", (dialog) => dialog.dismiss());
-          await page
-            .locator(
-              "#profile-panel button[type=submit], #profile-panel button:not([type])",
-            )
-            .last()
+          await panel
+            .getByRole("button", { name: "Delete account", exact: true })
             .click();
           assert.ok(!seen.includes("DELETE /api/profile"));
           await page.goto(base + "/de/account", { waitUntil: "networkidle" });
           await page.getByLabel("Bevorzugte Sprache").waitFor();
+          await page.setViewportSize({ width: 375, height: 812 });
+          await page.getByRole("link", { name: "Kontomenü" }).click();
+          await visit("Persönliche Daten");
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
         } finally {
           await browser.close();
         }
@@ -675,10 +1038,11 @@ test("production frontend with isolated PHP contract responses", async (t) => {
       assert.match(await family("inactive"), /Renew membership/);
       assert.match(await family("expired"), /Join plan/);
       assert.match(await family("customer"), /Join plan/);
-      assert.match(
-        await (await get("/en/account?tab=vouchers", "customer")).text(),
-        /Membership credit/,
-      );
+      const voucherWallet = await (
+        await get("/en/account?tab=vouchers", "customer")
+      ).text();
+      assert.doesNotMatch(voucherWallet, /Membership credit/);
+      assert.match(voucherWallet, /No available vouchers/);
       assert.match(
         await (await get("/de/account?tab=loyalty", "customer")).text(),
         /135/,
@@ -881,6 +1245,10 @@ test("production frontend with isolated PHP contract responses", async (t) => {
         await press("Set a new password");
         await main.getByText(/Password updated/).waitFor();
         await page.goto(base + "/en/register", { waitUntil: "networkidle" });
+        assert.equal(await main.locator('a[href*="step=verify"]').count(), 0);
+        const language = main.locator("[name=preferred_language]");
+        assert.equal(await language.inputValue(), "en");
+        await language.selectOption("de");
         await main.locator("[value=b2b]").check();
         await fill({
           ...user,
@@ -888,12 +1256,37 @@ test("production frontend with isolated PHP contract responses", async (t) => {
           last_name: "Customer",
           mobile_number: "+491511234567",
           company_name: "Sample",
+          birthday: "1995-04-22",
           password_confirmation: user.password,
         });
         await press("Create account");
+        await fill({ code: "000000" });
+        assert.equal(registration.account_type, "b2b");
+        assert.equal(registration.preferred_language, "de");
+        assert.equal(registration.birthday, "1995-04-22");
+        assert.ok(
+          await main.locator("[name=email]").evaluate((el) => el.readOnly),
+        );
+        await press("Verify email");
+        await main.getByText(/invalid or expired/).waitFor();
         await fill({ code: "012345" });
         await press("Verify email");
         await main.getByText(/email is verified/).waitFor();
+        await page.goto(base + "/de/register", { waitUntil: "networkidle" });
+        assert.equal(await language.inputValue(), "de");
+        await language.selectOption("en");
+        await fill({
+          ...user,
+          first_name: "Test",
+          last_name: "Customer",
+          mobile_number: "+491511234567",
+          password_confirmation: user.password,
+        });
+        await press("Konto erstellen");
+        await main.locator("[name=code]").waitFor();
+        assert.equal(registration.account_type, "b2c");
+        assert.equal(registration.preferred_language, "en");
+        assert.equal(registration.birthday, null);
         await page.goto(base + "/en", { waitUntil: "networkidle" });
         const fit = async () =>
           assert.ok(
